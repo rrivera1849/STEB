@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use the STEB benchmark, please cite the following paper."
+title: "STEB"
+repository-code: https://github.com/rrivera1849/STEB
+authors:
+  - family-names: Rivera Soto
+    given-names: Rafael Alberto
+  - family-names: Wegmann
+    given-names: Anna
+  - family-names: Aggazzotti
+    given-names: Cristina
+preferred-citation:
+  type: conference-paper
+  title: "STEB: Style Text Embedding Benchmark"
+  authors:
+    - family-names: Rivera Soto
+      given-names: Rafael Alberto
+    - family-names: Wegmann
+      given-names: Anna
+    - family-names: Aggazzotti
+      given-names: Cristina
+  collection-title: Proceedings of the 2026 Conference on Empirical Methods in Natural Language Processing
+  year: 2026
+  start: 13109
+  end: 13145
+  doi: 10.18653/2026.emnlp-main.572
+  url: https://aclanthology.org/2026.emnlp-main.572/
