@@ -54,6 +54,8 @@ class LISAModel(STEBModel):
         model_name_or_path: str,
         truncate: bool = False,
         max_tokens: Optional[int] = None,
+        trust_remote_code: bool = True,
+        revision: Optional[str] = None,
     ):
         """Initialize the LISAModel.
 
@@ -64,7 +66,12 @@ class LISAModel(STEBModel):
                 of chunking and mean-pooling.
             max_tokens: Optional per-text token cap. Capped at LISA's
                 native maximum (``LISA_MAX_LENGTH``).
+            trust_remote_code: Accepted for API compatibility. LISA checkpoints
+                are loaded with STEB's own code, and never run repository code.
+            revision: Accepted for API compatibility; ignored, because LISA
+                checkpoints are local directories.
         """
+        del trust_remote_code, revision
         self.model_name_or_path = model_name_or_path
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
@@ -82,10 +89,10 @@ class LISAModel(STEBModel):
         self.model.to(self.device)
         self.model.eval()
 
-        self.tokenizer = AutoTokenizer.from_pretrained("t5-base")
+        self.tokenizer = AutoTokenizer.from_pretrained("t5-base", trust_remote_code=False)
 
         embedder_path = os.path.join(model_name_or_path, LISA_EMBEDDER_FILENAME)
-        checkpoint = torch.load(embedder_path, map_location=self.device)
+        checkpoint = torch.load(embedder_path, map_location=self.device, weights_only=True)
         state_dict = checkpoint["state_dict"]
         if "embedder" in state_dict:
             self.embedder = state_dict["embedder"]

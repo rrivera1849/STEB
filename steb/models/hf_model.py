@@ -7,6 +7,7 @@ from transformers import AutoModel, AutoTokenizer
 
 from .base import STEBModel, get_model_max_length, resolve_token_limit
 from .chunking import chunk_text
+from .loading import hub_kwargs, refuse_remote_code
 
 
 def mean_pooling(
@@ -56,12 +57,15 @@ class HFModel(STEBModel):
     This class serves as a fallback for any model that is not explicitly supported.
     """
     supported_models = []
+    pooling = "mean"
 
     def __init__(
         self,
         model_name_or_path: str,
         truncate: bool = False,
         max_tokens: Optional[int] = None,
+        trust_remote_code: bool = True,
+        revision: Optional[str] = None,
     ):
         """
         Initializes the HFModel.
@@ -73,10 +77,16 @@ class HFModel(STEBModel):
                 original chunk-and-pool behavior.
             max_tokens: Optional per-text token cap. Capped at the model's
                 native maximum. ``None`` means use the model's native max.
+            trust_remote_code: Whether code from the model repository may run.
+            revision: Optional Hub revision (branch, tag or commit) to load.
         """
         self.model_name_or_path = model_name_or_path
-        self.model = AutoModel.from_pretrained(model_name_or_path, trust_remote_code=True)
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name_or_path, trust_remote_code=True)
+        self.trust_remote_code = trust_remote_code
+        self.revision = revision
+        refuse_remote_code(model_name_or_path, trust_remote_code, revision)
+        kwargs = hub_kwargs(trust_remote_code, revision)
+        self.model = AutoModel.from_pretrained(model_name_or_path, **kwargs)
+        self.tokenizer = AutoTokenizer.from_pretrained(model_name_or_path, **kwargs)
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model.to(self.device)
         self.model.eval()

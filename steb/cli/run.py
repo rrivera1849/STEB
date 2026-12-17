@@ -6,6 +6,8 @@ import sys
 from termcolor import colored
 
 from steb import evaluate, preview, get_all_datasets, get_model, get_supported_datasets
+from steb.core import MODEL_TYPES
+from steb.models.loading import RemoteCodeError
 from steb.presets import PRESETS, resolve_preset
 from steb.utils import RESULTS_DIR
 from steb.validation import validate_all_configs
@@ -36,6 +38,43 @@ def add_common_arguments(parser):
     parser.add_argument("--seed", type=int, default=42, help="The random seed to use.")
     parser.add_argument("--truncate", default=False, action="store_true", help="Truncate each text to the token cap instead of chunking and mean-pooling.")
     parser.add_argument("--max-tokens", type=int, default=None, help="Per-text token cap. Capped at the model's native max. Default: model max.")
+    parser.add_argument(
+        "--model-type",
+        choices=MODEL_TYPES,
+        default="auto",
+        help="How to load the model. 'auto' detects it, 'hf' is an encoder with mean pooling, 'causal' a causal LM "
+        "with last-token pooling, and 'sentence_transformer' uses the repository's own pooling and normalization.",
+    )
+    parser.add_argument(
+        "--trust-remote-code",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Whether code from the model repository may run. With --no-trust-remote-code, models that need it are refused.",
+    )
+    parser.add_argument("--revision", default=None, help="Hub revision (branch, tag or commit) of the model. Default: the main branch.")
+
+
+def load_model(args: argparse.Namespace):
+    """
+    Loads the model described by the common arguments.
+
+    Args:
+        args: Parsed arguments, see ``add_common_arguments``.
+
+    Returns:
+        An instance of a STEBModel.
+    """
+    try:
+        return get_model(
+            args.model_name_or_path,
+            truncate=args.truncate,
+            max_tokens=args.max_tokens,
+            model_type=args.model_type,
+            trust_remote_code=args.trust_remote_code,
+            revision=args.revision,
+        )
+    except RemoteCodeError as e:
+        sys.exit(colored(f"Error: {e}", "red"))
 
 
 def add_iteration_arguments(parser):
@@ -303,7 +342,7 @@ def main():
         if not args.model_name_or_path:
             parser.error("the following arguments are required: model_name_or_path")
 
-        model = get_model(args.model_name_or_path, truncate=args.truncate, max_tokens=args.max_tokens)
+        model = load_model(args)
 
         try:
             preset_config = resolve_preset(args.preset)
@@ -399,7 +438,7 @@ def main():
     if not args.model_name_or_path:
         parser.error("the following arguments are required: model_name_or_path")
 
-    model = get_model(args.model_name_or_path, truncate=args.truncate, max_tokens=args.max_tokens)
+    model = load_model(args)
 
     if args.task == "all":
         datasets = get_all_datasets() if not args.dataset else [args.dataset]

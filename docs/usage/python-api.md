@@ -35,7 +35,15 @@ model = steb.get_model("gpt2")
 
 # LUAR model
 model = steb.get_model("rrivera1849/LUAR-MUD")
+
+# Use the repository's own sentence-transformers pooling and normalization
+model = steb.get_model("BAAI/bge-base-en-v1.5", model_type="sentence_transformer")
+
+# Never run code from the repository, and pin the version
+model = steb.get_model("roberta-base", trust_remote_code=False, revision="main")
 ```
+
+See [Model Loading](cli.md#model-loading) for what each option does.
 
 ## Querying Datasets
 
