@@ -20,6 +20,9 @@ def last_token_pooling(
     For causal LMs, the last token's representation captures the full
     left-to-right context of the input.
 
+    Assumes right-padded inputs, i.e. that each sequence's real tokens occupy
+    the first ``attention_mask.sum()`` positions.
+
     Args:
         model_output: The output of the model (first element is token embeddings).
         attention_mask: The attention mask indicating real vs. padding tokens.
@@ -42,8 +45,8 @@ class CausalModel(STEBModel):
     A Hugging Face causal language model for style text embedding.
 
     Extracts the last hidden state of the last non-padding token as the
-    embedding for each input text. Uses left-padding so that the meaningful
-    last token is always at the end of the sequence.
+    embedding for each input text. Uses right-padding, so that a text's token
+    positions and embedding do not depend on the other texts in its batch.
     """
     supported_models = []
 
@@ -69,11 +72,13 @@ class CausalModel(STEBModel):
 
         if self.tokenizer.pad_token is None:
             self.tokenizer.pad_token = self.tokenizer.eos_token
-        self.tokenizer.padding_side = "left"
+        self.tokenizer.padding_side = "right"
 
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model.to(self.device)
         self.model.eval()
+        # Embedding never generates text, so the key/value cache only costs memory.
+        self.model.config.get_text_config().use_cache = False
 
         self.truncate = truncate
         self.max_tokens = max_tokens
@@ -133,7 +138,6 @@ class CausalModel(STEBModel):
                 return_tensors="pt",
             ).to(self.device)
             features = self.model(**tokenized_batch)
-            #   We can technically just take the last index, since we're doing left-padding
             features = last_token_pooling(features, tokenized_batch["attention_mask"])
             features = features.detach().cpu().float().numpy()
             all_embeddings.append(features)

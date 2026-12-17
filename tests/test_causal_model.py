@@ -60,10 +60,24 @@ class TestCausalModel:
         ]
         result = causal_model.embed_multiple(episodes, batch_size=4)
 
-        similarity = np.dot(result[0], result[1]) / (
-            np.linalg.norm(result[0]) * np.linalg.norm(result[1])
-        )
-        assert similarity < 0.99, "Unrelated texts should not have near-identical embeddings"
+        # Last-token embeddings of causal LMs share a few very large dimensions,
+        # so their cosine is close to 1 even for unrelated texts. Compare the
+        # distance between them instead.
+        relative_distance = np.linalg.norm(result[0] - result[1]) / np.linalg.norm(result[0])
+        assert relative_distance > 0.1, "Unrelated texts should not have near-identical embeddings"
+
+    def test_matches_unpadded_transformers_output(self, causal_model):
+        """Batched embeddings equal the model's last hidden state on each text alone."""
+        import torch
+
+        texts = ["A short one.", "A noticeably longer text, which forces padding on the short one."]
+        result = causal_model.embed_multiple([[text] for text in texts], batch_size=4)
+
+        for embedding, text in zip(result, texts):
+            inputs = causal_model.tokenizer(text, return_tensors="pt").to(causal_model.device)
+            with torch.inference_mode():
+                expected = causal_model.model(**inputs)[0][0, -1].cpu().numpy()
+            np.testing.assert_allclose(embedding, expected, rtol=1e-2, atol=1e-2)
 
     def test_identical_texts_produce_identical_embeddings(self, causal_model):
         """Identical texts should produce the same embedding."""
@@ -73,10 +87,20 @@ class TestCausalModel:
 
         np.testing.assert_array_almost_equal(result[0], result[1])
 
-    def test_left_padding_configured(self, causal_model):
-        """Causal models should use left padding."""
-        assert causal_model.tokenizer.padding_side == "left"
+    def test_right_padding_configured(self, causal_model):
+        """last_token_pooling relies on right padding."""
+        assert causal_model.tokenizer.padding_side == "right"
         assert causal_model.tokenizer.pad_token is not None
+
+    def test_embedding_does_not_depend_on_batch(self, causal_model):
+        """A short text embeds the same alone as next to a much longer text."""
+        short = "I really can't believe how good that was!"
+        long = " ".join(["The committee reviewed the annual report in detail."] * 20)
+
+        alone = causal_model.embed_multiple([[short]], batch_size=4)[0]
+        batched = causal_model.embed_multiple([[short], [long]], batch_size=4)[0]
+
+        np.testing.assert_allclose(batched, alone, rtol=1e-2, atol=1e-2)
 
 
 class TestLastTokenPooling:
