@@ -6,12 +6,14 @@ values between 0 and 1. A missing run has no record.
 """
 import json
 import math
+import warnings
 from pathlib import Path
 from typing import Any, Collection, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 from tqdm import tqdm
 
 from ..presets import get_benchmark_config
+from .board import Board
 
 # Maps task name -> primary metric
 TASK_METRICS: Dict[str, str] = {
@@ -35,13 +37,19 @@ def collect_scores(
     results_dirs: Sequence[Union[str, Path]],
     models: Optional[Collection[str]] = None,
     progress_bar: bool = False,
+    boards: Optional[Dict[str, Board]] = None,
 ) -> List[Dict[str, Any]]:
     """
-    Collects the canonical runs of a results tree into tidy score records.
+    Collects the scored runs of a results tree into tidy score records.
 
-    Only the datasets, tasks and episode configurations of the ``benchmark``
-    preset are read. Runs without a usable primary metric are skipped, so
-    that they count as missing.
+    Only the datasets and tasks of the ``benchmark`` preset are read, and each
+    yields at most one record per model. With ``boards``, that is the run with
+    the episode configuration the boards expect or, failing that, the first
+    other run, which scoring then reports as a mismatch. Runs that are on no
+    board are matched against the preset instead.
+
+    A run that cannot be used is skipped with a warning, so that it counts as
+    missing for its own model and never affects the others.
 
     Args:
         results_dirs: Roots laid out as
@@ -49,10 +57,16 @@ def collect_scores(
             several roots hold the same run, the first root wins.
         models: If provided, only collect these model folder names.
         progress_bar: Whether to show a progress bar.
+        boards: The boards that the records will be scored on.
 
     Returns:
         A list of records sorted by model, dataset and task.
     """
+    expected_configs = {
+        (entry.dataset, entry.task): entry.episode_config
+        for board in (boards or {}).values()
+        for entry in board.entries
+    }
     runs = [
         (Path(results_dir), dataset, task_config)
         for results_dir in results_dirs
@@ -74,7 +88,8 @@ def collect_scores(
             if key in records:
                 continue
 
-            record = _read_run(model_dir, dataset, task_config)
+            expected = expected_configs.get((dataset, task_config["task"]))
+            record = _read_run(model_dir, dataset, task_config, expected)
             if record is not None:
                 records[key] = record
 
@@ -197,49 +212,74 @@ def _read_run(
     model_dir: Path,
     dataset: str,
     task_config: Dict[str, Any],
+    expected: Optional[str],
 ) -> Optional[Dict[str, Any]]:
     """
-    Reads the canonical run of one model on one dataset and task.
+    Reads the run of one model on one dataset and task.
 
     Args:
         model_dir: The model's folder inside the dataset's results folder.
         dataset: The dataset name.
         task_config: A task item of the benchmark preset.
+        expected: The episode configuration that the boards expect, if known.
 
     Returns:
         The score record, or None if there is no usable run.
-
-    Raises:
-        ValueError: If several folders match the canonical configuration, as
-            picking one of them would be arbitrary.
     """
     task = task_config["task"]
-    canonical = _get_canonical_episode_config(task_config)
-    metrics_files = [
-        path for path in sorted(model_dir.glob(f"*/{task}/metrics.json"))
-        if matches_episode_config(path.parents[1].name, canonical)
-    ]
-    if not metrics_files:
-        return None
-    if len(metrics_files) > 1:
-        folders = [path.parents[1].name for path in metrics_files]
-        raise ValueError(
-            f"{model_dir}: several episode configurations match the scored one "
-            f"for task '{task}': {folders}. Keep only one."
-        )
-
-    metrics = json.loads(metrics_files[0].read_text(encoding="utf-8"))
-    if not _is_valid_score(metrics.get(TASK_METRICS[task])):
+    folder = _choose_episode_folder(model_dir, task_config, expected)
+    if folder is None:
         return None
 
-    kept = [TASK_METRICS[task], *EXTRA_TASK_METRICS.get(task, [])]
+    metrics_file = folder / task / "metrics.json"
+    try:
+        metrics = json.loads(metrics_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        warnings.warn(f"Skipped {metrics_file}: {error}")
+        return None
+
+    primary_metric = TASK_METRICS[task]
+    if not isinstance(metrics, dict) or not _is_valid_score(metrics.get(primary_metric)):
+        warnings.warn(f"Skipped {metrics_file}: '{primary_metric}' is not a number between 0 and 1.")
+        return None
+
+    kept = [primary_metric, *EXTRA_TASK_METRICS.get(task, [])]
     return {
         "model": model_dir.name,
         "dataset": dataset,
         "task": task,
-        "episode_config": metrics_files[0].parents[1].name,
+        "episode_config": folder.name,
         "metrics": {name: metrics[name] for name in kept if _is_valid_score(metrics.get(name))},
     }
+
+
+def _choose_episode_folder(
+    model_dir: Path,
+    task_config: Dict[str, Any],
+    expected: Optional[str],
+) -> Optional[Path]:
+    """
+    Chooses the episode folder to read for one model, dataset and task.
+
+    Args:
+        model_dir: The model's folder inside the dataset's results folder.
+        task_config: A task item of the benchmark preset.
+        expected: The episode configuration that the boards expect, if known.
+
+    Returns:
+        The folder, or None if there is none or the choice would be a guess.
+    """
+    task = task_config["task"]
+    folders = {path.parents[1].name: path.parents[1] for path in model_dir.glob(f"*/{task}/metrics.json")}
+    if expected is not None:
+        return folders.get(expected) or next((folders[name] for name in sorted(folders)), None)
+
+    canonical = _get_canonical_episode_config(task_config)
+    matching = [name for name in sorted(folders) if matches_episode_config(name, canonical)]
+    if len(matching) > 1:
+        warnings.warn(f"Skipped {model_dir}: several '{task}' runs could be the scored one: {matching}.")
+        return None
+    return folders[matching[0]] if matching else None
 
 
 def _is_valid_score(

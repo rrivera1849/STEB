@@ -13,7 +13,7 @@ Usage:
 """
 import argparse
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
@@ -51,10 +51,7 @@ DEBUG_MAX_MODELS = 5
 UNSCORED_DATASETS = {"the_pile", "jigsaw_toxicity_pred"}
 
 AUTHBENCH_ENGLISH = "authbench_attribution_en"
-AUTHBENCH_NON_ENGLISH = {
-    f"authbench_attribution_{language}"
-    for language in ("ar", "de", "es", "fr", "hi", "ja", "ko", "ru", "zh")
-}
+AUTHBENCH_NON_ENGLISH = {d for d in NON_ENGLISH_DATASETS if d.startswith("authbench_")}
 
 
 @dataclass(frozen=True)
@@ -161,29 +158,22 @@ def build_boards(
 
     Raises:
         ValueError: If the datasets do not match the version, or any model
-            lacks a score that the boards need.
+            lacks a score that the boards need or got it with another episode
+            configuration than the other models.
     """
-    tasks_by_dataset = _get_tasks_by_dataset(VERSIONS[version].excluded)
-    non_english = NON_ENGLISH_DATASETS | AUTHBENCH_NON_ENGLISH
-    english = [
-        BoardEntry(dataset=dataset, task=task, metric=TASK_METRICS[task])
-        for dataset, tasks in tasks_by_dataset.items() if dataset not in non_english
-        for task in tasks
-    ]
-    multilingual = [
-        BoardEntry(dataset=dataset, task=task, metric=TASK_METRICS[task])
-        for dataset, tasks in tasks_by_dataset.items() if dataset in non_english
-        for task in tasks
-    ]
+    scored_runs = _get_scored_runs(VERSIONS[version].excluded, records, models)
+    entries = _expand_cluster([ClusterEntry(name=d) for d in scored_runs], scored_runs)
+    english = [e for e in entries if e.dataset not in NON_ENGLISH_DATASETS]
+    multilingual = [e for e in entries if e.dataset in NON_ENGLISH_DATASETS]
     _check_dataset_counts(version, english, multilingual)
 
     clusters = load_manual_clusters(str(_CLUSTERS_FILE))
-    definitional = _build_definitional_entries(clusters, tasks_by_dataset)
+    definitional = _build_definitional_entries(clusters, scored_runs)
     applications = {
         board_id: _expand_cluster(
             clusters[APPLICATION_CLUSTERS.get(board_id, board_id)]
             + EXTRA_APPLICATION_ENTRIES.get(board_id, []),
-            tasks_by_dataset,
+            scored_runs,
         )
         for board_id, _, _ in APPLICATION_BOARDS
     }
@@ -249,29 +239,56 @@ def _to_yaml(
     return yaml.safe_dump(content, sort_keys=False, default_flow_style=None, width=1000)
 
 
-def _get_tasks_by_dataset(
+def _get_scored_runs(
     excluded: Set[str],
-) -> Dict[str, List[str]]:
+    records: List[Dict[str, Any]],
+    models: Sequence[str],
+) -> Dict[str, Dict[str, str]]:
     """
-    Returns the scored datasets of the benchmark preset and their tasks.
+    Returns the scored runs of the benchmark preset.
 
     Args:
         excluded: Datasets to leave out, in addition to the semantic ones.
+        records: The score records.
+        models: The models that must agree on every episode configuration.
 
     Returns:
-        A dict mapping dataset name to its tasks, sorted by dataset.
+        A dict mapping dataset name to a dict mapping task to the episode
+        configuration in the records, sorted by dataset. It is empty for runs
+        that no model has, which ``_check_complete`` then rejects.
+
+    Raises:
+        ValueError: If the models used different episode configurations.
     """
-    tasks_by_dataset: Dict[str, List[str]] = {}
+    models_by_config: Dict[Tuple[str, str], Dict[str, List[str]]] = {}
+    for record in records:
+        if record["model"] in models:
+            configs = models_by_config.setdefault((record["dataset"], record["task"]), {})
+            configs.setdefault(record["episode_config"], []).append(record["model"])
+
+    scored_runs: Dict[str, Dict[str, str]] = {}
+    conflicts = []
     for task_config in get_benchmark_config()["config"]["tasks"]:
+        task = task_config["task"]
         for dataset in task_config["datasets"]:
-            if dataset not in SEMANTIC_DATASETS | excluded:
-                tasks_by_dataset.setdefault(dataset, []).append(task_config["task"])
-    return dict(sorted(tasks_by_dataset.items()))
+            if dataset in SEMANTIC_DATASETS | excluded:
+                continue
+            configs = models_by_config.get((dataset, task), {})
+            if len(configs) > 1:
+                conflicts.append(f"  {dataset} / {task}: {configs}")
+            scored_runs.setdefault(dataset, {})[task] = next(iter(configs), "")
+
+    if conflicts:
+        raise ValueError(
+            "Cannot freeze the boards, models disagree on the episode configuration:\n"
+            + "\n".join(conflicts)
+        )
+    return dict(sorted(scored_runs.items()))
 
 
 def _expand_cluster(
     cluster: Sequence[ClusterEntry],
-    tasks_by_dataset: Dict[str, List[str]],
+    scored_runs: Dict[str, Dict[str, str]],
     **fields: str,
 ) -> List[BoardEntry]:
     """
@@ -279,7 +296,7 @@ def _expand_cluster(
 
     Args:
         cluster: Entries of a cluster in ``dataset_clusters.yaml``.
-        tasks_by_dataset: The scored datasets. Others are skipped.
+        scored_runs: Runs from ``_get_scored_runs``. Other datasets are skipped.
         fields: Extra ``BoardEntry`` fields to set on every entry.
 
     Returns:
@@ -290,24 +307,25 @@ def _expand_cluster(
             dataset=entry.name,
             task=task,
             metric=_resolve_metric_for_entry(task, entry),
+            episode_config=episode_config,
             **fields,
         )
         for entry in cluster
-        for task in tasks_by_dataset.get(entry.name, [])
+        for task, episode_config in scored_runs.get(entry.name, {}).items()
         if task == "order_alignment" or not entry.oa_only
     ]
 
 
 def _build_definitional_entries(
     clusters: Dict[str, List[ClusterEntry]],
-    tasks_by_dataset: Dict[str, List[str]],
+    scored_runs: Dict[str, Dict[str, str]],
 ) -> List[BoardEntry]:
     """
     Builds the definitional board from ``DEFINITIONAL_COLUMNS``.
 
     Args:
         clusters: The manual clusters.
-        tasks_by_dataset: The scored datasets.
+        scored_runs: Runs from ``_get_scored_runs``.
 
     Returns:
         The board entries, with their column and axis.
@@ -326,7 +344,7 @@ def _build_definitional_entries(
         for column, cluster in cluster_by_column.items()
         for entry in _expand_cluster(
             clusters[cluster],
-            tasks_by_dataset,
+            scored_runs,
             column=column,
             axis=axis_by_column.get(column, column),
         )
@@ -353,6 +371,7 @@ def _assign_clusters(
         (record["task"], record["dataset"], record["model"]): record["metrics"]
         for record in records
     }
+    entry_by_run = {(entry.task, entry.dataset): entry for entry in entries}
     assigned = []
     for task, metric in TASK_METRICS.items():
         datasets = [entry.dataset for entry in entries if entry.task == task]
@@ -369,7 +388,7 @@ def _assign_clusters(
         )
         print(f"{task}: {len(datasets)} datasets in {summary['n_clusters']} clusters")
         assigned += [
-            BoardEntry(dataset=dataset, task=task, metric=metric, cluster=cluster)
+            replace(entry_by_run[task, dataset], cluster=cluster)
             for cluster, members in sorted(
                 summary["clusters"].items(),
                 key=lambda item: int(item[0].removeprefix("cluster_")),

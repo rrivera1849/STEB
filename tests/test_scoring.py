@@ -20,10 +20,10 @@ OPERATIONAL = {
     "ranked": True,
     "aggregation": "operational",
     "entries": [
-        {"dataset": "a", "task": "clustering", "metric": "v_measure", "cluster": "cluster_1"},
-        {"dataset": "b", "task": "clustering", "metric": "v_measure", "cluster": "cluster_1"},
-        {"dataset": "c", "task": "clustering", "metric": "v_measure", "cluster": "cluster_2"},
-        {"dataset": "d", "task": "retrieval", "metric": "mrr", "cluster": "cluster_1"},
+        {"dataset": "a", "task": "clustering", "metric": "v_measure", "episode_config": "1_1", "cluster": "cluster_1"},
+        {"dataset": "b", "task": "clustering", "metric": "v_measure", "episode_config": "1_1", "cluster": "cluster_1"},
+        {"dataset": "c", "task": "clustering", "metric": "v_measure", "episode_config": "1_1", "cluster": "cluster_2"},
+        {"dataset": "d", "task": "retrieval", "metric": "mrr", "episode_config": "1_1", "cluster": "cluster_1"},
     ],
 }
 DETECTION = {
@@ -33,9 +33,9 @@ DETECTION = {
     "ranked": True,
     "aggregation": "mean",
     "entries": [
-        {"dataset": "a", "task": "clustering", "metric": "v_measure"},
-        {"dataset": "b", "task": "clustering", "metric": "v_measure"},
-        {"dataset": "c", "task": "clustering", "metric": "v_measure"},
+        {"dataset": "a", "task": "clustering", "metric": "v_measure", "episode_config": "1_1"},
+        {"dataset": "b", "task": "clustering", "metric": "v_measure", "episode_config": "1_1"},
+        {"dataset": "c", "task": "clustering", "metric": "v_measure", "episode_config": "1_1"},
     ],
 }
 
@@ -95,12 +95,16 @@ def test_definitional_averages_task_metrics_then_columns_then_axes(tmp_path):
         "id": "definitional",
         "aggregation": "definitional",
         "entries": [
-            {"dataset": "a", "task": "clustering", "metric": "v_measure", "column": "Genre", "axis": "Object"},
-            {"dataset": "b", "task": "clustering", "metric": "v_measure", "column": "Genre", "axis": "Object"},
-            {"dataset": "a", "task": "order_alignment", "metric": "acc_mean", "column": "Genre", "axis": "Object"},
-            {"dataset": "c", "task": "clustering", "metric": "v_measure", "column": "Time", "axis": "Object"},
+            {"dataset": "a", "task": "clustering", "metric": "v_measure", "episode_config": "1_1",
+             "column": "Genre", "axis": "Object"},
+            {"dataset": "b", "task": "clustering", "metric": "v_measure", "episode_config": "1_1",
+             "column": "Genre", "axis": "Object"},
+            {"dataset": "a", "task": "order_alignment", "metric": "acc_mean", "episode_config": "1_1",
+             "column": "Genre", "axis": "Object"},
+            {"dataset": "c", "task": "clustering", "metric": "v_measure", "episode_config": "1_1",
+             "column": "Time", "axis": "Object"},
             {"dataset": "a", "task": "order_alignment", "metric": "distractor_acc_mean",
-             "column": "Content", "axis": "Content"},
+             "episode_config": "1_1", "column": "Content", "axis": "Content"},
         ],
     }
     records = make_records("m", {
@@ -156,6 +160,7 @@ def test_missing_metric_counts_as_missing(tmp_path):
     {"entries": []},
     {"entries": OPERATIONAL["entries"] + OPERATIONAL["entries"][:1]},
     {"entries": DETECTION["entries"]},
+    {"entries": [{**OPERATIONAL["entries"][0], "episode_config": 1200}]},
 ])
 def test_load_boards_rejects_malformed_boards(tmp_path, changes):
     with pytest.raises(ValueError):
@@ -191,11 +196,16 @@ def test_collect_scores_keeps_canonical_runs_only(tmp_path):
     ]
 
 
-def test_collect_scores_skips_unusable_runs(tmp_path):
-    write_run(tmp_path, "amazon", "no_metric", "-1_1", "retrieval", {"recall@8": 0.7})
-    write_run(tmp_path, "amazon", "nan", "-1_1", "retrieval", {"mrr": float("nan")})
+@pytest.mark.parametrize("content", ['{"recall@8": 0.7}', '{"mrr": NaN}', '{"mrr": 0.5', "[]"])
+def test_unusable_run_only_affects_its_own_model(tmp_path, content):
+    write_run(tmp_path, "amazon", "good", "-1_1", "retrieval", {"mrr": 0.5})
+    write_run(tmp_path, "amazon", "bad", "-1_1", "retrieval", {})
+    (tmp_path / "amazon/bad/-1_1/retrieval/metrics.json").write_text(content)
 
-    assert collect_scores([tmp_path]) == []
+    with pytest.warns(UserWarning, match="Skipped .*amazon/bad"):
+        records = collect_scores([tmp_path])
+
+    assert [r["model"] for r in records] == ["good"]
 
 
 def test_collect_scores_first_root_wins_and_filters_models(tmp_path):
@@ -210,12 +220,49 @@ def test_collect_scores_first_root_wins_and_filters_models(tmp_path):
     assert [(r["model"], r["metrics"]["mrr"]) for r in records] == [("m", 0.5), ("n", 0.3)]
 
 
-def test_collect_scores_rejects_ambiguous_episode_configs(tmp_path):
+def test_several_episode_folders_without_boards_are_skipped_with_a_warning(tmp_path):
     write_run(tmp_path, "pastel_age", "m", "1_200", "clustering", {"v_measure": 0.1})
     write_run(tmp_path, "pastel_age", "m", "1_50", "clustering", {"v_measure": 0.9})
+    write_run(tmp_path, "pastel_age", "n", "1_200", "clustering", {"v_measure": 0.2})
 
-    with pytest.raises(ValueError, match="1_200.*1_50"):
-        collect_scores([tmp_path])
+    with pytest.warns(UserWarning, match="1_200.*1_50"):
+        records = collect_scores([tmp_path])
+
+    assert [r["model"] for r in records] == ["n"]
+
+
+@pytest.mark.parametrize("folders, score, found", [
+    (["1_200", "1_50"], 10, None),
+    (["1_50", "1_500"], None, "1_50"),
+    (["2_200"], None, "2_200"),
+])
+def test_boards_decide_which_episode_folder_counts(tmp_path, folders, score, found):
+    entry = {"dataset": "pastel_age", "task": "clustering", "metric": "v_measure", "episode_config": "1_200"}
+    boards = load_test_boards(tmp_path, {**DETECTION, "entries": [entry]})
+    for folder in folders:
+        value = 0.1 if folder == "1_200" else 0.9
+        write_run(tmp_path, "pastel_age", "m", folder, "clustering", {"v_measure": value})
+
+    records = collect_scores([tmp_path], boards=boards)
+    result = score_models(records, boards)["m"]["detection"]
+
+    assert len(records) == 1
+    assert result.score == (None if score is None else pytest.approx(score))
+    assert result.missing == ()
+    assert [(m.expected, m.found) for m in result.mismatched] == ([("1_200", found)] if found else [])
+
+
+def test_mismatch_is_reported_apart_from_missing_entries(tmp_path):
+    boards = load_test_boards(tmp_path, OPERATIONAL)
+    records = make_detection_model("m")
+    records[0]["episode_config"] = "1_10"
+
+    result = score_models(records, boards)["m"]["operational"]
+
+    assert result.score is None
+    assert result.components == {"clustering": None, "retrieval": None}
+    assert [e.dataset for e in result.missing] == ["d"]
+    assert [(m.entry.dataset, m.expected, m.found) for m in result.mismatched] == [("a", "1_1", "1_10")]
 
 
 def test_scores_file_round_trip_is_sorted_and_unrounded(tmp_path):

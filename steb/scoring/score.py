@@ -11,8 +11,22 @@ from .board import AGGREGATIONS, Board, BoardEntry
 # Grouping levels whose means are reported next to the board score.
 REPORTED_LEVELS = {("task",), ("axis",), ("column",)}
 
-# Maps (dataset, task, metric) -> raw value for a single model
-ModelScores = Dict[Tuple[str, str, str], float]
+# Maps (dataset, task) -> score record for a single model
+ModelRuns = Dict[Tuple[str, str], Dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class EpisodeMismatch:
+    """A run that does not count because of its episode configuration.
+
+    Attributes:
+        entry: The board entry.
+        expected: The episode configuration that the board requires.
+        found: The episode configuration of the model's run.
+    """
+    entry: BoardEntry
+    expected: str
+    found: str
 
 
 @dataclass(frozen=True)
@@ -21,14 +35,17 @@ class BoardResult:
 
     Attributes:
         score: The unrounded board score times 100, or None if the model
-            lacks any entry of the board.
+            has no valid score for any entry of the board.
         components: Unrounded task, axis and column means times 100. A
-            component is None if the model lacks any of its own entries.
-        missing: The board entries that the model lacks.
+            component is None if any of its own entries has no valid score.
+        missing: The board entries that the model has no score for.
+        mismatched: The board entries that the model ran with another episode
+            configuration. They are not repeated in ``missing``.
     """
     score: Optional[float]
     components: Dict[str, Optional[float]]
     missing: Tuple[BoardEntry, ...]
+    mismatched: Tuple[EpisodeMismatch, ...]
 
 
 def score_models(
@@ -46,8 +63,8 @@ def score_models(
         A dict mapping model name to a dict mapping board id to its result.
     """
     return {
-        model: {board_id: _score_board(scores, board) for board_id, board in boards.items()}
-        for model, scores in _index_by_model(records).items()
+        model: {board_id: _score_board(runs, board) for board_id, board in boards.items()}
+        for model, runs in _index_by_model(records).items()
     }
 
 
@@ -57,7 +74,9 @@ def find_missing_entries(
     models: Iterable[str],
 ) -> Dict[str, List[BoardEntry]]:
     """
-    Finds the entries that each model has no score for.
+    Finds the entries that each model has no valid score for.
+
+    This includes runs with another episode configuration than the entry's.
 
     Args:
         records: Score records from ``collect_scores`` or ``read_scores``.
@@ -67,9 +86,9 @@ def find_missing_entries(
     Returns:
         A dict mapping each incomplete model to its missing entries.
     """
-    scores_by_model = _index_by_model(records)
+    runs_by_model = _index_by_model(records)
     missing = {
-        model: _get_missing(scores_by_model.get(model, {}), entries)
+        model: [e for e in entries if _get_value(runs_by_model.get(model, {}), e) is None]
         for model in sorted(models)
     }
     return {model: lacking for model, lacking in missing.items() if lacking}
@@ -77,49 +96,54 @@ def find_missing_entries(
 
 def _index_by_model(
     records: Iterable[Dict[str, Any]],
-) -> Dict[str, ModelScores]:
+) -> Dict[str, ModelRuns]:
     """
-    Indexes raw metric values by model, then by dataset, task and metric.
+    Indexes score records by model, then by dataset and task.
 
     Args:
         records: The score records.
 
     Returns:
-        A dict mapping model name to its scores.
+        A dict mapping model name to its runs.
     """
-    indexed: Dict[str, ModelScores] = {}
+    indexed: Dict[str, ModelRuns] = {}
     for record in records:
-        scores = indexed.setdefault(record["model"], {})
-        for metric, value in record["metrics"].items():
-            scores[record["dataset"], record["task"], metric] = value
+        indexed.setdefault(record["model"], {})[record["dataset"], record["task"]] = record
     return indexed
 
 
 def _score_board(
-    scores: ModelScores,
+    runs: ModelRuns,
     board: Board,
 ) -> BoardResult:
     """
     Scores one model on one board.
 
     Args:
-        scores: The model's scores.
+        runs: The model's runs.
         board: The board definition.
 
     Returns:
         The model's result on the board.
     """
     components: Dict[str, Optional[float]] = {}
-    score = _nested_mean(scores, board.entries, AGGREGATIONS[board.aggregation], components)
+    score = _nested_mean(runs, board.entries, AGGREGATIONS[board.aggregation], components)
     return BoardResult(
         score=score,
         components=components,
-        missing=tuple(_get_missing(scores, board.entries)),
+        missing=tuple(
+            e for e in board.entries
+            if _get_value(runs, e) is None and _get_mismatch(runs, e) is None
+        ),
+        mismatched=tuple(
+            mismatch for e in board.entries
+            if (mismatch := _get_mismatch(runs, e)) is not None
+        ),
     )
 
 
 def _nested_mean(
-    scores: ModelScores,
+    runs: ModelRuns,
     entries: Sequence[BoardEntry],
     levels: Sequence[Tuple[str, ...]],
     components: Dict[str, Optional[float]],
@@ -128,18 +152,17 @@ def _nested_mean(
     Averages entries within their innermost group, then each level upwards.
 
     Args:
-        scores: The model's scores.
+        runs: The model's runs.
         entries: The entries to average.
         levels: The grouping levels, outermost first.
         components: Filled in place with the mean of each reported group.
 
     Returns:
-        The mean times 100, or None if any entry is missing.
+        The mean times 100, or None if any entry has no valid score.
     """
     if not levels:
-        if _get_missing(scores, entries):
-            return None
-        return 100 * _mean([scores[e.dataset, e.task, e.metric] for e in entries])
+        values = [_get_value(runs, entry) for entry in entries]
+        return None if None in values else 100 * _mean(values)
 
     level, *inner_levels = levels
     groups: Dict[str, List[BoardEntry]] = {}
@@ -149,7 +172,7 @@ def _nested_mean(
 
     group_means = []
     for name, group in groups.items():
-        group_mean = _nested_mean(scores, group, inner_levels, components)
+        group_mean = _nested_mean(runs, group, inner_levels, components)
         group_means.append(group_mean)
         if level in REPORTED_LEVELS:
             components[name] = group_mean
@@ -157,21 +180,49 @@ def _nested_mean(
     return None if None in group_means else _mean(group_means)
 
 
-def _get_missing(
-    scores: ModelScores,
-    entries: Iterable[BoardEntry],
-) -> List[BoardEntry]:
+def _get_mismatch(
+    runs: ModelRuns,
+    entry: BoardEntry,
+) -> Optional[EpisodeMismatch]:
     """
-    Returns the entries without a score.
+    Checks whether a model ran an entry with another episode configuration.
 
     Args:
-        scores: One model's scores.
-        entries: The entries to look up.
+        runs: The model's runs.
+        entry: The entry to look up.
 
     Returns:
-        The missing entries, in order.
+        The mismatch, or None if the run is absent or has the right one.
     """
-    return [e for e in entries if (e.dataset, e.task, e.metric) not in scores]
+    run = runs.get((entry.dataset, entry.task))
+    if run is None or run["episode_config"] == entry.episode_config:
+        return None
+    return EpisodeMismatch(
+        entry=entry,
+        expected=entry.episode_config,
+        found=run["episode_config"],
+    )
+
+
+def _get_value(
+    runs: ModelRuns,
+    entry: BoardEntry,
+) -> Optional[float]:
+    """
+    Returns a model's raw value for an entry.
+
+    Args:
+        runs: The model's runs.
+        entry: The entry to look up.
+
+    Returns:
+        The value, or None if it is absent or comes from another episode
+        configuration.
+    """
+    run = runs.get((entry.dataset, entry.task))
+    if run is None or run["episode_config"] != entry.episode_config:
+        return None
+    return run["metrics"].get(entry.metric)
 
 
 def _mean(

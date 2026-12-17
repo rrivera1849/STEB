@@ -54,8 +54,8 @@ def get_datasets(board):
 
 
 def get_entries(board):
-    """Returns the entries of a board without their redundancy cluster."""
-    return {dataclasses.replace(entry, cluster=None) for entry in board.entries}
+    """Returns the entries of a board without what depends on the results."""
+    return {dataclasses.replace(entry, cluster=None, episode_config="") for entry in board.entries}
 
 
 def test_paper_boards_have_the_published_datasets():
@@ -148,3 +148,13 @@ def test_generator_refuses_missing_scores(records):
     build_boards("paper", incomplete, MODELS)
     with pytest.raises(ValueError, match=f"eWAVE / clustering: {MODELS[0]}"):
         build_boards("v1", incomplete, MODELS)
+
+
+def test_generator_refuses_disagreeing_episode_configs(records):
+    changed = [
+        {**r, "episode_config": "1_7"} if (r["model"], r["dataset"]) == (MODELS[0], "core") else r
+        for r in records
+    ]
+
+    with pytest.raises(ValueError, match=f"core / clustering: .*'1_7': .*{MODELS[0]}"):
+        build_boards("paper", changed, MODELS)

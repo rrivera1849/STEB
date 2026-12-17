@@ -26,6 +26,7 @@ class BoardEntry:
         dataset: The dataset name.
         task: The task name.
         metric: The metric to score.
+        episode_config: The episode configuration that counts, e.g. ``"1_200"``.
         cluster: The redundancy cluster within the task (operational board).
         column: The attribute column (definitional board).
         axis: The axis that the column belongs to (definitional board).
@@ -33,6 +34,7 @@ class BoardEntry:
     dataset: str
     task: str
     metric: str
+    episode_config: str
     cluster: Optional[str] = None
     column: Optional[str] = None
     axis: Optional[str] = None
@@ -118,7 +120,8 @@ def _parse_board(
 
     Raises:
         ValueError: If the aggregation is unknown, or the entries are empty,
-            repeated, or lack a field that the aggregation groups by.
+            repeated, lack a field that the aggregation groups by, or have
+            an episode configuration that is not a string.
     """
     if raw["aggregation"] not in AGGREGATIONS:
         raise ValueError(f"Board '{raw['id']}': unknown aggregation '{raw['aggregation']}'.")
@@ -132,6 +135,9 @@ def _parse_board(
 
     required = {field for level in AGGREGATIONS[raw["aggregation"]] for field in level}
     for entry in entries:
+        # YAML reads an unquoted 1_200 as the number 1200.
+        if not isinstance(entry.episode_config, str):
+            raise ValueError(f"Board '{raw['id']}': quote the episode_config of {entry}.")
         if any(getattr(entry, field) is None for field in required):
             raise ValueError(f"Board '{raw['id']}': {entry} must set {sorted(required)}.")
 
