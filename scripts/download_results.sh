@@ -9,56 +9,49 @@
 # Usage: ./scripts/download_results.sh [--purge] [output_dir]
 #   --purge      Remove the existing results/ tree before downloading.
 #   output_dir   Directory to extract into (default: ./results).
+#
+# The results are moved into output_dir only when complete. Exits with
+# status 1 if the download failed.
 
-set -e
+# A *single tarball* rather than a folder of JSON files, because gdown's
+# folder mode hits Drive's rate limits with the ~15k files in this tree.
+RESULTS_URL="https://drive.google.com/file/d/1EC-PLHlMdvS-eKRC8bBfQLOGNg-wiRC7/view?usp=sharing"
 
-# TODO: paste the Google Drive file ID for the results.tar.gz archive here.
-# The script targets a *single tarball* rather than a folder of JSON files
-# because gdown's folder mode hits Drive's rate limits with the ~15k files
-# in this tree, and a tarball compresses 62 MB of JSON down to a single,
-# fast download.
-RESULTS_FILE_ID="https://drive.google.com/file/d/1EC-PLHlMdvS-eKRC8bBfQLOGNg-wiRC7/view?usp=sharing"
+. "$(dirname "$0")/download_lib.sh"
 
 PURGE=false
-OUTPUT_DIR=""
+RESULTS_DIR=""
 
 for arg in "$@"; do
     if [ "$arg" = "--purge" ]; then
         PURGE=true
     else
-        OUTPUT_DIR="$arg"
+        RESULTS_DIR="$arg"
     fi
 done
 
-OUTPUT_DIR="${OUTPUT_DIR:-./results}"
-
-if [ "$RESULTS_FILE_ID" = "REPLACE_ME" ]; then
-    echo "ERROR: RESULTS_FILE_ID is unset in scripts/download_results.sh." >&2
-    echo "Edit the script and paste the Google Drive file ID for results.tar.gz." >&2
-    exit 1
-fi
+RESULTS_DIR="${RESULTS_DIR:-./results}"
 
 if [ "$PURGE" = "true" ]; then
-    echo "Purging existing ${OUTPUT_DIR}..."
-    rm -rf "$OUTPUT_DIR"
+    echo "Purging existing ${RESULTS_DIR}..."
+    rm -rf "$RESULTS_DIR"
 fi
 
-if [ -d "$OUTPUT_DIR" ] && [ -n "$(ls -A "$OUTPUT_DIR" 2>/dev/null)" ]; then
-    echo "${OUTPUT_DIR}/ already exists and is non-empty."
+if is_present "$RESULTS_DIR"; then
+    echo "${RESULTS_DIR}/ already exists and is non-empty."
     echo "Pass --purge to force a fresh download."
     exit 0
 fi
 
-mkdir -p "$(dirname "$OUTPUT_DIR")"
+# get_results <folder>: the tarball contains a single results/ folder.
+get_results() {
+    gdown "$RESULTS_URL" -O results.tar.gz --fuzzy
+    mkdir extracted
+    tar -xzf results.tar.gz -C extracted
+    mv extracted/results "$1"
+}
 
-TMPDIR_LOCAL="$(mktemp -d)"
-trap 'rm -rf "$TMPDIR_LOCAL"' EXIT
-
-echo "Downloading canonical STEB results from Google Drive..."
-gdown "$RESULTS_FILE_ID" -O "$TMPDIR_LOCAL/results.tar.gz" --fuzzy
-
-echo "Extracting into ${OUTPUT_DIR}..."
-mkdir -p "$OUTPUT_DIR"
-tar -xzf "$TMPDIR_LOCAL/results.tar.gz" -C "$(dirname "$OUTPUT_DIR")"
-
-echo "Done. Canonical results are in ${OUTPUT_DIR}/."
+start_downloads "$(dirname "$RESULTS_DIR")"
+RESULTS_NAME="$(basename "$RESULTS_DIR")"
+install_dataset "$RESULTS_NAME" get_results "$RESULTS_NAME"
+report_missing
