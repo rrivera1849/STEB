@@ -15,7 +15,11 @@ pip install -e .
 ./download_datasets.sh
 ```
 
-The `download_datasets.sh` script invokes Python tools (`gdown`, etc.) declared in `requirements.txt`, so the venv must be active when running it. Use `--purge` to force a clean re-download.
+The `download_datasets.sh` script uses Python packages declared in `requirements.txt`, so the venv must be active when running it. It also needs `git`, `curl` and `unzip`, and about 7 GB of disk space.
+
+Most datasets come from their original sources. The rest come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums. While that repository is private, log in first with an account that can read it (`hf auth login`).
+
+If a download fails, the script continues with the other datasets, lists what is missing at the end and exits with status 1. Run it again to retry only the missing datasets. Use `--purge` to delete everything in the output directory, including files you added yourself, and download it again.
 
 To download to a non-default location, pass the target directory as an argument. You then need to tell STEB where to look, either via the `STEB_RAW_DATASETS_DIR` environment variable or via `config.ini` (see [Configuration](#configuration)):
 
