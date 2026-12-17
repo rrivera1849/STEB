@@ -12,6 +12,8 @@ from prepare_authbench import (
     build_retrieval_records,
     build_submetrics_config,
     build_config,
+    raw_data_dir,
+    resolve_raw_data_dir,
 )
 
 
@@ -23,6 +25,12 @@ def test_dataset_name_per_language():
 def test_authbench_languages_has_ten_entries_including_en():
     assert len(AUTHBENCH_LANGUAGES) == 10
     assert "en" in AUTHBENCH_LANGUAGES
+
+
+def test_raw_data_dir_respects_the_requested_directory():
+    assert resolve_raw_data_dir("ja", None, all_langs=True) == raw_data_dir("ja")
+    assert resolve_raw_data_dir("ja", "/out", all_langs=False) == "/out"
+    assert resolve_raw_data_dir("ja", "/out", all_langs=True) == "/out/authbench_attribution_ja"
 
 
 def test_length_bucket_thresholds():

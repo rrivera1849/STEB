@@ -75,6 +75,26 @@ def raw_data_dir(lang: str) -> str:
     return os.path.join(REPO_ROOT, "raw_datasets", dataset_name(lang))
 
 
+def resolve_raw_data_dir(lang: str, requested_dir: Optional[str], all_langs: bool) -> str:
+    """
+    Picks the raw data directory for one language.
+
+    Args:
+        lang: An AuthBench language code.
+        requested_dir: The --raw-data-dir argument, or None for the default.
+        all_langs: Whether all languages are prepared, in which case
+            requested_dir is the parent of the per-language directories.
+
+    Returns:
+        The directory to write the language's JSONL file into.
+    """
+    if requested_dir is None:
+        return raw_data_dir(lang)
+    if all_langs:
+        return os.path.join(requested_dir, dataset_name(lang))
+    return requested_dir
+
+
 def config_path(lang: str) -> str:
     """Path to a language's dataset config.json."""
     return os.path.join(REPO_ROOT, "steb", "steb_datasets", dataset_name(lang), "config.json")
@@ -456,10 +476,11 @@ def main():
         "--raw-data-dir",
         default=None,
         help=(
-            "Where to write the raw JSONL for a single --lang run (default: "
+            "Where to write the raw JSONL (default: "
             "raw_datasets/authbench_attribution_<lang> under the repo root). "
-            "Used by download_datasets.sh to respect a custom output directory. "
-            "Not used with --all-langs (each language gets its own default dir)."
+            "With --all-langs, the parent directory of the per-language "
+            "authbench_attribution_<lang> directories. "
+            "Used by download_datasets.sh to respect a custom output directory."
         ),
     )
     parser.add_argument(
@@ -481,9 +502,7 @@ def main():
 
     langs = AUTHBENCH_LANGUAGES if args.all_langs else [args.lang]
     for lang in langs:
-        out_raw_data_dir = (
-            raw_data_dir(lang) if args.raw_data_dir is None or args.all_langs else args.raw_data_dir
-        )
+        out_raw_data_dir = resolve_raw_data_dir(lang, args.raw_data_dir, args.all_langs)
         out_config_path = None if args.skip_config else config_path(lang)
         prepare_one_language(
             lang, queries_ds, candidates_ds, ground_truth_ds, logger, args.debug,
