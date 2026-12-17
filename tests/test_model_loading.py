@@ -304,6 +304,7 @@ class TestRunLog:
 
         second = self._run(model, tmp_path)
         assert [entry["reused"] for entry in second["successes"]] == [True]
+        assert len(list((tmp_path / "logs").iterdir())) == 2, "logs must not overwrite each other"
         assert "--force-rerun" in capsys.readouterr().out
         assert second["model_loading"]["trust_remote_code"] is None
 

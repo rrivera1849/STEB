@@ -329,7 +329,8 @@ def _write_evaluation_log(
     Returns:
         The path to the written log file.
     """
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    # Microseconds keep fast consecutive tasks of a preset from overwriting each other's log.
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     parts = [model_name]
     if run_name:
         parts.append(run_name)
