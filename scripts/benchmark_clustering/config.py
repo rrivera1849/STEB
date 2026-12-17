@@ -76,6 +76,16 @@ NON_ENGLISH_DATASETS = {
     "pan18_cross_domain_authorship_attribution_italian",
     "pan18_cross_domain_authorship_attribution_polish",
     "pan18_cross_domain_authorship_attribution_spanish",
+    # AuthBench
+    "authbench_attribution_ar",
+    "authbench_attribution_de",
+    "authbench_attribution_es",
+    "authbench_attribution_fr",
+    "authbench_attribution_hi",
+    "authbench_attribution_ja",
+    "authbench_attribution_ko",
+    "authbench_attribution_ru",
+    "authbench_attribution_zh",
 }
 
 EXCLUDED_DATASETS = SEMANTIC_DATASETS | NON_ENGLISH_DATASETS
