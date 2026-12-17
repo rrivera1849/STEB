@@ -18,7 +18,18 @@ Some datasets need to be downloaded before use:
 ./download_datasets.sh
 ```
 
-The script skips datasets that have already been downloaded. Use `--purge` to force a clean re-download.
+Run it with the virtual environment active. It also needs `git`, `curl` and `unzip`.
+
+- **Skipping**: datasets that are already present are skipped.
+- **Failures**: a failed download is retried up to three times. The script then continues with the other datasets, lists what is missing at the end and exits with status 1. Run it again to retry only the missing datasets.
+- **Incomplete folders**: an earlier version of the script could leave a partly filled dataset folder after a failed download. Delete such a folder and run the script again.
+- **`--purge`**: deletes everything in the output directory, including files you added yourself, and downloads it again.
+
+Twelve files come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums. While that repository is private, log in first with an account that can read it:
+
+```bash
+hf auth login
+```
 
 ## Configuration
 
