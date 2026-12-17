@@ -1,0 +1,298 @@
+"""Collects raw scores from a results tree into the tidy ``scores.jsonl`` format.
+
+Each record is a dict with the keys ``model``, ``dataset``, ``task``,
+``episode_config`` and ``metrics``. Metric values are the raw, unrounded
+values between 0 and 1. A missing run has no record.
+"""
+import json
+import math
+import warnings
+from pathlib import Path
+from typing import Any, Collection, Dict, Iterable, List, Optional, Sequence, Tuple, Union
+
+from tqdm import tqdm
+
+from ..presets import get_benchmark_config
+from .board import Board
+
+# Maps task name -> primary metric
+TASK_METRICS: Dict[str, str] = {
+    "clustering": "v_measure",
+    "all_to_all_pair_classification": "auc",
+    "pre_defined_pair_classification": "auc",
+    "order_alignment": "distractor_acc_mean",
+    "retrieval": "mrr",
+    "probing": "average",
+}
+
+# Metrics kept in addition to the primary one, because some boards score them.
+EXTRA_TASK_METRICS: Dict[str, List[str]] = {
+    "order_alignment": ["acc_mean"],
+}
+
+RECORD_FIELDS = ("model", "dataset", "task", "episode_config", "metrics")
+
+
+def collect_scores(
+    results_dirs: Sequence[Union[str, Path]],
+    models: Optional[Collection[str]] = None,
+    progress_bar: bool = False,
+    boards: Optional[Dict[str, Board]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Collects the scored runs of a results tree into tidy score records.
+
+    Only the datasets and tasks of the ``benchmark`` preset are read, and each
+    yields at most one record per model. With ``boards``, that is the run with
+    the episode configuration the boards expect or, failing that, the first
+    other run, which scoring then reports as a mismatch. Runs that are on no
+    board are matched against the preset instead.
+
+    A run that cannot be used is skipped with a warning, so that it counts as
+    missing for its own model and never affects the others.
+
+    Args:
+        results_dirs: Roots laid out as
+            ``<dataset>/<model>/<episode_config>/<task>/metrics.json``. When
+            several roots hold the same run, the first root wins.
+        models: If provided, only collect these model folder names.
+        progress_bar: Whether to show a progress bar.
+        boards: The boards that the records will be scored on.
+
+    Returns:
+        A list of records sorted by model, dataset and task.
+    """
+    expected_configs = {
+        (entry.dataset, entry.task): entry.episode_config
+        for board in (boards or {}).values()
+        for entry in board.entries
+    }
+    runs = [
+        (Path(results_dir), dataset, task_config)
+        for results_dir in results_dirs
+        for task_config in get_benchmark_config()["config"]["tasks"]
+        for dataset in task_config["datasets"]
+    ]
+
+    records: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
+    for results_dir, dataset, task_config in tqdm(runs, disable=not progress_bar):
+        dataset_dir = results_dir / dataset
+        if not dataset_dir.is_dir():
+            continue
+
+        for model_dir in sorted(dataset_dir.iterdir()):
+            if models is not None and model_dir.name not in models:
+                continue
+
+            key = (model_dir.name, dataset, task_config["task"])
+            if key in records:
+                continue
+
+            expected = expected_configs.get((dataset, task_config["task"]))
+            record = _read_run(model_dir, dataset, task_config, expected)
+            if record is not None:
+                records[key] = record
+
+    return [records[key] for key in sorted(records)]
+
+
+def write_scores(
+    records: Iterable[Dict[str, Any]],
+    path: Union[str, Path],
+) -> None:
+    """
+    Writes score records as a ``scores.jsonl`` file, one JSON object per line.
+
+    Args:
+        records: The score records, as returned by ``collect_scores``.
+        path: The file to write.
+    """
+    ordered = sorted(records, key=lambda r: (r["model"], r["dataset"], r["task"]))
+    with open(path, "w", encoding="utf-8") as f:
+        for record in ordered:
+            f.write(json.dumps(record, ensure_ascii=False, allow_nan=False) + "\n")
+
+
+def read_scores(
+    path: Union[str, Path],
+) -> List[Dict[str, Any]]:
+    """
+    Reads and validates a ``scores.jsonl`` file.
+
+    Args:
+        path: The file to read.
+
+    Returns:
+        The score records, in file order.
+
+    Raises:
+        ValueError: If a line lacks a field, holds a metric that is not a
+            number between 0 and 1, or repeats an earlier run.
+    """
+    records = []
+    seen = set()
+    with open(path, encoding="utf-8") as f:
+        for line_number, line in enumerate(f, start=1):
+            if not line.strip():
+                continue
+
+            record = json.loads(line)
+            missing_fields = [field for field in RECORD_FIELDS if field not in record]
+            if missing_fields:
+                raise ValueError(f"{path}:{line_number}: missing fields {missing_fields}.")
+
+            invalid = [k for k, v in record["metrics"].items() if not _is_valid_score(v)]
+            if invalid:
+                raise ValueError(f"{path}:{line_number}: metrics {invalid} are not between 0 and 1.")
+
+            key = (record["model"], record["dataset"], record["task"])
+            if key in seen:
+                raise ValueError(f"{path}:{line_number}: repeated run {key}.")
+
+            seen.add(key)
+            records.append(record)
+    return records
+
+
+def get_canonical_episode_configs() -> Dict[str, str]:
+    """
+    Returns the scored episode configuration of each benchmark preset task.
+
+    See ``_get_canonical_episode_config`` for the format, and use
+    ``matches_episode_config`` to compare the values against folder names.
+
+    Returns:
+        A dict mapping task name to its episode configuration.
+    """
+    return {
+        task_config["task"]: _get_canonical_episode_config(task_config)
+        for task_config in get_benchmark_config()["config"]["tasks"]
+    }
+
+
+def matches_episode_config(
+    folder_name: str,
+    canonical: str,
+) -> bool:
+    """
+    Checks whether a results folder name matches a canonical configuration.
+
+    Args:
+        folder_name: The folder name on disk (e.g. ``"1_47"``).
+        canonical: A value from ``get_canonical_episode_configs``.
+
+    Returns:
+        True if the folder holds the canonical configuration.
+    """
+    if "_" in canonical:
+        return folder_name == canonical
+    return folder_name.startswith(f"{canonical}_")
+
+
+def _get_canonical_episode_config(
+    task_config: Dict[str, Any],
+) -> str:
+    """
+    Returns the scored episode configuration of one benchmark preset task.
+
+    Args:
+        task_config: A task item of the benchmark preset.
+
+    Returns:
+        The full folder name (e.g. ``"1_2"``), or only the episode size
+        (e.g. ``"1"``) when ``n_episodes_per_class`` is ``"auto"``, because
+        the resolved number of episodes then varies per dataset.
+    """
+    episode_size = task_config["episode_sizes"][0]
+    n_episodes = task_config["n_episodes_per_class"]
+    return str(episode_size) if n_episodes == "auto" else f"{episode_size}_{n_episodes}"
+
+
+def _read_run(
+    model_dir: Path,
+    dataset: str,
+    task_config: Dict[str, Any],
+    expected: Optional[str],
+) -> Optional[Dict[str, Any]]:
+    """
+    Reads the run of one model on one dataset and task.
+
+    Args:
+        model_dir: The model's folder inside the dataset's results folder.
+        dataset: The dataset name.
+        task_config: A task item of the benchmark preset.
+        expected: The episode configuration that the boards expect, if known.
+
+    Returns:
+        The score record, or None if there is no usable run.
+    """
+    task = task_config["task"]
+    folder = _choose_episode_folder(model_dir, task_config, expected)
+    if folder is None:
+        return None
+
+    metrics_file = folder / task / "metrics.json"
+    try:
+        metrics = json.loads(metrics_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        warnings.warn(f"Skipped {metrics_file}: {error}")
+        return None
+
+    primary_metric = TASK_METRICS[task]
+    if not isinstance(metrics, dict) or not _is_valid_score(metrics.get(primary_metric)):
+        warnings.warn(f"Skipped {metrics_file}: '{primary_metric}' is not a number between 0 and 1.")
+        return None
+
+    kept = [primary_metric, *EXTRA_TASK_METRICS.get(task, [])]
+    return {
+        "model": model_dir.name,
+        "dataset": dataset,
+        "task": task,
+        "episode_config": folder.name,
+        "metrics": {name: metrics[name] for name in kept if _is_valid_score(metrics.get(name))},
+    }
+
+
+def _choose_episode_folder(
+    model_dir: Path,
+    task_config: Dict[str, Any],
+    expected: Optional[str],
+) -> Optional[Path]:
+    """
+    Chooses the episode folder to read for one model, dataset and task.
+
+    Args:
+        model_dir: The model's folder inside the dataset's results folder.
+        task_config: A task item of the benchmark preset.
+        expected: The episode configuration that the boards expect, if known.
+
+    Returns:
+        The folder, or None if there is none or the choice would be a guess.
+    """
+    task = task_config["task"]
+    folders = {path.parents[1].name: path.parents[1] for path in model_dir.glob(f"*/{task}/metrics.json")}
+    if expected is not None:
+        return folders.get(expected) or next((folders[name] for name in sorted(folders)), None)
+
+    canonical = _get_canonical_episode_config(task_config)
+    matching = [name for name in sorted(folders) if matches_episode_config(name, canonical)]
+    if len(matching) > 1:
+        warnings.warn(f"Skipped {model_dir}: several '{task}' runs could be the scored one: {matching}.")
+        return None
+    return folders[matching[0]] if matching else None
+
+
+def _is_valid_score(
+    value: Any,
+) -> bool:
+    """
+    Checks that a metric value is a finite number between 0 and 1.
+
+    Args:
+        value: The value to check.
+
+    Returns:
+        True if the value can be scored.
+    """
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return is_number and math.isfinite(value) and 0 <= value <= 1
