@@ -2,6 +2,8 @@ import json
 import os
 import tempfile
 
+import numpy as np
+
 from steb import core
 
 
@@ -112,3 +114,34 @@ def test_evaluate_submetrics_literal_list_still_works_without_metadata():
 
     assert result["tweets_only"] == {"n": 1}
     assert task.calls == [(["e1"], ["tweets"])]
+
+
+def test_evaluate_inline_submetrics_without_data_dir(monkeypatch, tmp_path):
+    """Hugging Face datasets have no data_dir, but can still define inline submetrics."""
+    class StubLoader:
+        n_episodes_per_class = 2
+        config = {"type": "huggingface"}
+
+        def __init__(self, **kwargs):
+            pass
+
+        def load(self):
+            return {label: [[f"{label} 1"], [f"{label} 2"]] for label in ("tweets", "switchboard", "bible")}
+
+    class StubModel:
+        model_name_or_path = "stub"
+
+        def embed_multiple(self, episodes, batch_size, show_progress=False):
+            return np.random.default_rng(0).normal(size=(len(episodes), 4))
+
+    monkeypatch.setattr(core, "DatasetLoader", StubLoader)
+    result = core.evaluate(
+        StubModel(),
+        ["corpus-of-diverse-styles"],
+        task_name="clustering",
+        output_folder=str(tmp_path),
+    )
+
+    assert result["failures"] == []
+    metrics_path = tmp_path / "corpus-of-diverse-styles" / "stub" / "1_2" / "clustering" / "metrics.json"
+    assert "tweets_vs_switchboard" in json.loads(metrics_path.read_text())["submetrics"]

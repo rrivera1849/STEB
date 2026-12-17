@@ -919,7 +919,7 @@ def evaluate(
             submetrics_config = task_config.get("submetrics", {})
             if submetrics_config:
                 submetrics_config = _resolve_submetrics_config(
-                    submetrics_config, task_loader.config["data_dir"],
+                    submetrics_config, task_loader.config.get("data_dir"),
                 )
                 if current_metadata is not None and len(current_metadata) != len(processed_data[1]):
                     # Processors are expected to preserve order/length; this
