@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from scripts.build_boards import AUTHBENCH_NON_ENGLISH, build_boards, write_boards
+from scripts.build_boards import AUTHBENCH_NON_ENGLISH, build_boards, main, write_boards
 from steb.presets import get_benchmark_config
 from steb.scoring import TASK_METRICS, get_board_path, load_boards, score_models
 
@@ -68,6 +68,34 @@ def test_paper_boards_have_the_published_datasets():
         "ai_text_detection_adversarial",
     ]
     assert {entry.task for entry in boards["operational"].entries} == set(TASK_METRICS)
+
+
+def test_paper_clusters_are_the_published_ones():
+    entries = load_boards(get_board_path("paper"))["operational"].entries
+
+    n_clusters = {
+        task: len({entry.cluster for entry in entries if entry.task == task}) for task in TASK_METRICS
+    }
+
+    assert n_clusters == {
+        "clustering": 13,
+        "all_to_all_pair_classification": 4,
+        "pre_defined_pair_classification": 6,
+        "order_alignment": 2,
+        "retrieval": 1,
+        "probing": 1,
+    }
+
+
+def test_generator_never_overwrites_a_frozen_file(monkeypatch):
+    path = get_board_path("paper")
+    before = path.read_bytes()
+    monkeypatch.setattr("sys.argv", ["build_boards", "paper"])
+
+    with pytest.raises(SystemExit, match="already frozen"):
+        main()
+
+    assert path.read_bytes() == before
 
 
 def test_generator_matches_the_shipped_paper_boards(records, tmp_path):
