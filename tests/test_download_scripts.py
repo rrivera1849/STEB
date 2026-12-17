@@ -9,7 +9,7 @@ from typing import List, Optional
 
 import pytest
 import requests
-from huggingface_hub.errors import RepositoryNotFoundError
+from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
@@ -246,17 +246,27 @@ def test_hosted_file_with_checksum_mismatch(tmp_path, monkeypatch, capsys):
     assert not (tmp_path / "data" / "file.txt").exists()
 
 
-def test_hosted_file_without_access_explains_the_login(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize(
+    "error_class, status_code, exit_status, explains_login",
+    [
+        (RepositoryNotFoundError, 401, fetch_hosted_file.NO_RETRY_STATUS, True),
+        (RepositoryNotFoundError, 404, fetch_hosted_file.NO_RETRY_STATUS, True),
+        (EntryNotFoundError, 404, 1, False),
+    ],
+)
+def test_only_missing_access_explains_the_login(
+    tmp_path, monkeypatch, capsys, error_class, status_code, exit_status, explains_login,
+):
     response = requests.Response()
-    response.status_code = 401
+    response.status_code = status_code
 
-    def deny(*args, **kwargs):
-        raise RepositoryNotFoundError("401 Client Error", response=response)
+    def fail(*args, **kwargs):
+        raise error_class(f"{status_code} Client Error", response=response)
 
-    monkeypatch.setattr(fetch_hosted_file, "hf_hub_download", deny)
+    monkeypatch.setattr(fetch_hosted_file, "hf_hub_download", fail)
     monkeypatch.setattr(sys, "argv", ["fetch", "data/file.txt", HELLO_SHA256, str(tmp_path)])
-    assert fetch_hosted_file.main() == fetch_hosted_file.NO_RETRY_STATUS
-    assert "hf auth login" in capsys.readouterr().err
+    assert fetch_hosted_file.main() == exit_status
+    assert ("hf auth login" in capsys.readouterr().err) == explains_login
 
 
 def test_access_denied_is_not_retried(tmp_path):

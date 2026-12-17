@@ -15,12 +15,11 @@ import os
 import sys
 
 from huggingface_hub import hf_hub_download
-from huggingface_hub.errors import HfHubHTTPError
+from huggingface_hub.errors import HfHubHTTPError, RepositoryNotFoundError
 
 REPO_ID = "steb-benchmark/steb-data"
 REVISION = "4b30021211ed2de2707d8df3df9ead9ab556e623"
 
-ACCESS_DENIED_STATUS_CODES = (401, 403, 404)
 NO_RETRY_STATUS = 120  # must match scripts/download_lib.sh
 
 ACCESS_HELP = f"""\
@@ -48,7 +47,9 @@ def main() -> int:
         fetch_hosted_file(args.path, args.sha256, args.output_dir)
     except HfHubHTTPError as error:
         print(error, file=sys.stderr)
-        if error.response is not None and error.response.status_code in ACCESS_DENIED_STATUS_CODES:
+        # Hugging Face reports a private repository as not found.
+        forbidden = error.response is not None and error.response.status_code == 403
+        if forbidden or isinstance(error, RepositoryNotFoundError):
             print(ACCESS_HELP, file=sys.stderr)
             return NO_RETRY_STATUS
         return 1
