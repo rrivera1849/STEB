@@ -98,6 +98,8 @@ class LFTKModel(STEBModel):
         max_tokens: Optional[int] = None,
         spacy_model: str = "en_core_web_sm",
         batch_size: int = 200,
+        trust_remote_code: bool = True,
+        revision: Optional[str] = None,
     ):
         """
         Args:
@@ -107,8 +109,10 @@ class LFTKModel(STEBModel):
             max_tokens: Accepted for API compatibility; ignored.
             spacy_model: spaCy pipeline for tokenization/parsing (used by LFTK).
             batch_size: Batch size for spaCy nlp.pipe when processing texts.
+            trust_remote_code: Accepted for API compatibility; ignored.
+            revision: Accepted for API compatibility; ignored.
         """
-        del truncate, max_tokens
+        del truncate, max_tokens, trust_remote_code, revision
         self.model_name_or_path = model_name_or_path
         self._feature_keys = _resolve_feature_keys(model_name_or_path)
         self._spacy_model = spacy_model

@@ -1,18 +1,23 @@
 import os
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 from huggingface_hub import file_exists
 
 from .base import DEFAULT_MAX_LENGTH, STEBModel, resolve_token_limit
 from .chunking import chunk_text
-
-ST_MODULES_FILENAME = "modules.json"
-HF_CONFIG_FILENAME = "config.json"
+from .loading import (
+    HF_CONFIG_FILENAME,
+    ST_MODULES_FILENAME,
+    hub_kwargs,
+    parse_pooling_mode,
+    refuse_remote_code,
+)
 
 
 def is_sentence_transformer_model(
     model_name_or_path: str,
+    revision: Optional[str] = None,
 ) -> bool:
     """Check whether a model is a sentence-transformers-only checkpoint.
 
@@ -25,6 +30,7 @@ def is_sentence_transformer_model(
 
     Args:
         model_name_or_path: The name or path of the model.
+        revision: Optional Hub revision (branch, tag or commit) to inspect.
 
     Returns:
         True if the model is a sentence-transformers-only checkpoint.
@@ -35,8 +41,8 @@ def is_sentence_transformer_model(
         return has_modules and not has_config
 
     try:
-        has_modules = file_exists(model_name_or_path, ST_MODULES_FILENAME)
-        has_config = file_exists(model_name_or_path, HF_CONFIG_FILENAME)
+        has_modules = file_exists(model_name_or_path, ST_MODULES_FILENAME, revision=revision)
+        has_config = file_exists(model_name_or_path, HF_CONFIG_FILENAME, revision=revision)
     except Exception:
         return False
     return has_modules and not has_config
@@ -56,6 +62,8 @@ class SentenceTransformerModel(STEBModel):
         model_name_or_path: str,
         truncate: bool = False,
         max_tokens: Optional[int] = None,
+        trust_remote_code: bool = True,
+        revision: Optional[str] = None,
     ):
         """
         Initializes the SentenceTransformerModel.
@@ -66,11 +74,16 @@ class SentenceTransformerModel(STEBModel):
                 of chunking and mean-pooling.
             max_tokens: Optional per-text token cap. Capped at the model's
                 native maximum. ``None`` means use the model's native max.
+            trust_remote_code: Whether code from the model repository may run.
+            revision: Optional Hub revision (branch, tag or commit) to load.
         """
         import torch
         from sentence_transformers import SentenceTransformer
 
         self.model_name_or_path = model_name_or_path
+        self.trust_remote_code = trust_remote_code
+        self.revision = revision
+        refuse_remote_code(model_name_or_path, trust_remote_code, revision)
         device = "cuda" if torch.cuda.is_available() else "cpu"
         # bf16 on GPU keeps SDPA on the flash/memory-efficient kernels; fp32
         # with an attention mask falls back to the math backend, which
@@ -81,11 +94,18 @@ class SentenceTransformerModel(STEBModel):
         self.model = SentenceTransformer(
             model_name_or_path,
             device=device,
-            trust_remote_code=True,
             model_kwargs=model_kwargs,
+            **hub_kwargs(trust_remote_code, revision),
         )
         self.model.eval()
         self.tokenizer = self.model.tokenizer
+        # The modules are read from the repository; none are added or replaced.
+        self.modules = [type(module).__name__ for module in self.model]
+        self.pooling = "+".join(
+            parse_pooling_mode(module.get_config_dict())
+            for module in self.model
+            if type(module).__name__ == "Pooling"
+        ) or None
 
         from .causal_model import MAX_CAUSAL_LENGTH
 
@@ -100,6 +120,15 @@ class SentenceTransformerModel(STEBModel):
         self.model.max_seq_length = self._resolved_max_length
         if truncate or max_tokens is not None:
             self.effective_max_tokens = self._resolved_max_length
+
+    def get_load_info(self) -> Dict[str, Any]:
+        """
+        Describes how the model was loaded, for the run log.
+
+        Returns:
+            The base information plus the sentence-transformers modules.
+        """
+        return {**super().get_load_info(), "modules": self.modules}
 
     def embed_multiple(
         self,

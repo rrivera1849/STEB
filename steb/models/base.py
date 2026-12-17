@@ -1,9 +1,11 @@
 from abc import ABC, abstractmethod
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 from termcolor import colored
 from transformers import AutoModel, AutoTokenizer
+
+from .loading import resolve_commit_hash
 
 DEFAULT_MAX_LENGTH = 512
 
@@ -80,9 +82,50 @@ class STEBModel(ABC):
     their constructor to the resolved per-text token cap when the user
     has opted into truncation mode or specified an explicit ``max_tokens``
     cap. ``None`` means default chunk-and-pool behavior with no tagging.
+
+    Attributes:
+        requested_model_type: The ``model_type`` passed to ``get_model``.
+        model_type: The loader that was used, as a ``model_type`` value or the
+            registry name of a dedicated loader (e.g. "luar").
+        pooling: How token embeddings are pooled. None if the model defines it.
+        trust_remote_code: Whether repository code could run. None for models
+            that are not loaded from a Hugging Face checkpoint.
+        revision: The Hub revision that was requested, if any.
     """
 
     effective_max_tokens: Optional[int] = None
+    requested_model_type: Optional[str] = None
+    model_type: Optional[str] = None
+    pooling: Optional[str] = None
+    trust_remote_code: Optional[bool] = None
+    revision: Optional[str] = None
+
+    def get_load_info(self) -> Dict[str, Any]:
+        """
+        Describes how the model was loaded, for the run log.
+
+        Returns:
+            A JSON-serializable dict. Entries that do not apply to the model or
+            are unknown are None.
+        """
+        network = getattr(self, "model", None)
+        parameter = next(network.parameters(), None) if hasattr(network, "parameters") else None
+        from_checkpoint = self.trust_remote_code is not None
+        return {
+            "requested_model_type": self.requested_model_type,
+            "model_type": self.model_type,
+            "loader": type(self).__name__,
+            "pooling": self.pooling,
+            "dtype": None if parameter is None else str(parameter.dtype),
+            "max_length": getattr(self, "_resolved_max_length", None),
+            "truncate": getattr(self, "truncate", None),
+            "trust_remote_code": self.trust_remote_code,
+            "requested_revision": self.revision,
+            "revision": (
+                resolve_commit_hash(self.model_name_or_path, self.revision)
+                if from_checkpoint else None
+            ),
+        }
 
     @abstractmethod
     def embed_multiple(

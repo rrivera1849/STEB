@@ -22,6 +22,8 @@ class RandomModel(STEBModel):
         model_name_or_path: str,
         truncate: bool = False,
         max_tokens: Optional[int] = None,
+        trust_remote_code: bool = True,
+        revision: Optional[str] = None,
     ):
         """
         Initializes the RandomModel.
@@ -32,8 +34,10 @@ class RandomModel(STEBModel):
             truncate: Accepted for API compatibility; ignored (RandomModel
                 does not tokenize input).
             max_tokens: Accepted for API compatibility; ignored.
+            trust_remote_code: Accepted for API compatibility; ignored.
+            revision: Accepted for API compatibility; ignored.
         """
-        del truncate, max_tokens
+        del truncate, max_tokens, trust_remote_code, revision
         self.model_name_or_path = model_name_or_path
 
     def embed_multiple(

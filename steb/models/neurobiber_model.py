@@ -14,6 +14,7 @@ import numpy as np
 from tqdm import tqdm
 
 from .base import STEBModel, resolve_token_limit
+from .loading import hub_kwargs, refuse_remote_code
 
 DEFAULT_NEUROBIBER_ID = "Blablablab/neurobiber"
 CHUNK_WORDS = 512
@@ -50,6 +51,8 @@ class NeurobiberModel(STEBModel):
         model_name_or_path: str,
         truncate: bool = False,
         max_tokens: Optional[int] = None,
+        trust_remote_code: bool = True,
+        revision: Optional[str] = None,
     ):
         """
         Args:
@@ -59,6 +62,9 @@ class NeurobiberModel(STEBModel):
             max_tokens: Optional override for the per-chunk tokenizer cap. Capped at
                 ``TOKENIZER_MAX_LENGTH``. When set, tagged in the results path via
                 ``effective_max_tokens``.
+            trust_remote_code: If False, refuses repositories that ask for custom
+                code. Repository code never runs here, whatever the value.
+            revision: Optional Hub revision (branch, tag or commit) to load.
         """
         del truncate
         if model_name_or_path.startswith("neurobiber:"):
@@ -74,15 +80,25 @@ class NeurobiberModel(STEBModel):
 
         self.model_name_or_path = hf_id
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-        self.tokenizer = AutoTokenizer.from_pretrained(hf_id, use_fast=True)
-        self.model = AutoModelForSequenceClassification.from_pretrained(hf_id)
+        # Neurobiber is a plain RoBERTa classifier, so repository code never runs.
+        self.trust_remote_code = False
+        self.revision = revision
+        refuse_remote_code(
+            hf_id,
+            trust_remote_code,
+            revision,
+            auto_class="AutoModelForSequenceClassification",
+        )
+        kwargs = hub_kwargs(False, revision)
+        self.tokenizer = AutoTokenizer.from_pretrained(hf_id, use_fast=True, **kwargs)
+        self.model = AutoModelForSequenceClassification.from_pretrained(hf_id, **kwargs)
         self.model.to(self.device)
         self.model.eval()
         self._num_labels = int(self.model.config.num_labels)
         self._chunk_words = CHUNK_WORDS
-        self._max_length = resolve_token_limit(TOKENIZER_MAX_LENGTH, max_tokens)
+        self._resolved_max_length = resolve_token_limit(TOKENIZER_MAX_LENGTH, max_tokens)
         if max_tokens is not None:
-            self.effective_max_tokens = self._max_length
+            self.effective_max_tokens = self._resolved_max_length
 
     def _predict_proba_for_strings(
         self,
@@ -119,7 +135,7 @@ class NeurobiberModel(STEBModel):
                 return_tensors="pt",
                 padding=True,
                 truncation=True,
-                max_length=self._max_length,
+                max_length=self._resolved_max_length,
             ).to(self.device)
 
             with torch.no_grad():

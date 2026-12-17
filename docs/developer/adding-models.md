@@ -9,7 +9,7 @@ STEB supports six model types out of the box:
 - **LISA models** (`LISAModel`): Dedicated support for LISA-family checkpoints.
 - **Random baseline** (`RandomModel`): Returns random vectors per episode; useful as a chance-level baseline. Invoke with `steb random`.
 
-Model type is auto-detected from the HuggingFace config. Encoder vs. causal vs. sentence-transformers routing happens automatically in `get_model()`.
+Model type is auto-detected from the HuggingFace config. Encoder vs. causal vs. sentence-transformers routing happens automatically in `get_model()`, and can be overridden with `--model-type` (see [Model Loading](../usage/cli.md#model-loading)).
 
 ## Adding a New Model
 
@@ -17,11 +17,12 @@ Model type is auto-detected from the HuggingFace config. Encoder vs. causal vs. 
 2. Inherit from `STEBModel` and implement `embed_multiple`:
 
     ```python
-    from typing import List
+    from typing import List, Optional
 
     import numpy as np
 
     from .base import STEBModel
+    from .loading import refuse_remote_code
 
 
     class MyModel(STEBModel):
@@ -29,8 +30,20 @@ Model type is auto-detected from the HuggingFace config. Encoder vs. causal vs. 
 
         supported_models = ["my-org/my-model"]
 
-        def __init__(self, model_name_or_path: str):
+        def __init__(
+            self,
+            model_name_or_path: str,
+            truncate: bool = False,
+            max_tokens: Optional[int] = None,
+            trust_remote_code: bool = True,
+            revision: Optional[str] = None,
+        ):
             self.model_name_or_path = model_name_or_path
+            # Recorded in the run log
+            self.trust_remote_code = trust_remote_code
+            self.revision = revision
+            # Raises if the repository needs code that is not trusted
+            refuse_remote_code(model_name_or_path, trust_remote_code, revision)
             # Load your model here
 
         def embed_multiple(

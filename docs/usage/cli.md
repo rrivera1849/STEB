@@ -48,6 +48,30 @@ Uses per-task defaults from `TASK_DEFAULTS`.
 | `--seed` | Random seed (default: 42) |
 | `--truncate` | Truncate each text to the token cap instead of chunking and mean-pooling |
 | `--max-tokens` | Per-text token cap. Capped at the model's native max. Default: model max |
+| `--model-type` | How to load the model: `auto` (default), `hf`, `causal` or `sentence_transformer`. See [Model Loading](#model-loading) |
+| `--trust-remote-code`, `--no-trust-remote-code` | Whether code from the model repository may run (default: yes) |
+| `--revision` | Hub revision (branch, tag or commit) of the model. Default: the main branch |
+
+### Model Loading
+
+| `--model-type` | Pooling |
+|---|---|
+| `auto` | Detected from the repository: last-token pooling for causal LMs, mean pooling for encoders. Repositories that only have the sentence-transformers format use their own modules |
+| `hf` | Mean pooling |
+| `causal` | Last-token pooling |
+| `sentence_transformer` | The pooling, normalization and other modules specified by the repository |
+
+`auto` ignores the sentence-transformers configuration of a repository that also has a top-level `config.json`, and prints a warning when that changes the pooling or leaves out a module. For example, `BAAI/bge-base-en-v1.5` specifies CLS pooling and normalization, so run it with:
+
+```bash
+steb "BAAI/bge-base-en-v1.5" --model-type sentence_transformer
+```
+
+The results folder does not depend on these options. When you change them for the same model, use `--force-rerun` or another `--output-folder`; otherwise existing results are kept.
+
+With `--no-trust-remote-code`, no code from the model repository runs, and models that need it (e.g. `rrivera1849/LUAR-MUD`) are refused with an explanation. This includes models whose config names a custom `AutoModel` or tokenizer class, custom sentence-transformers modules, and pickled `tfidfngrams:` vectorizers. The option concerns models only: a few datasets are loaded with a dataset script from the Hub in either case.
+
+How the model was loaded, including the resolved commit, is recorded under `model_loading` in the run log (`{output_folder}/logs/`).
 
 ### List Available Datasets
 

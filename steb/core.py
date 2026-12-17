@@ -15,6 +15,7 @@ from transformers.models.auto.modeling_auto import (
 from .dataset_loader import DatasetLoader
 from .models import get_model_registry
 from .models.lisa_model import is_lisa_model
+from .models.loading import describe_sentence_transformer_config, hub_kwargs
 from .models.sentence_transformer_model import is_sentence_transformer_model
 from .processors.base import Processor
 from .steb_datasets import DATASET_REGISTRY
@@ -28,6 +29,9 @@ SUPPORTED_TASKS = [
     "retrieval",
     "probing",
 ]
+
+# Values of the ``model_type`` option. "auto" detects the loader from the repository.
+MODEL_TYPES = ("auto", "hf", "causal", "sentence_transformer")
 
 TASK_DEFAULTS = {
     "clustering": {"episode_sizes": [1], "n_episodes_per_class": "auto"},
@@ -60,7 +64,11 @@ def _get_causal_only_model_types() -> set:
     return causal_types - masked_types
 
 
-def _is_causal_model(model_name_or_path: str) -> bool:
+def _is_causal_model(
+    model_name_or_path: str,
+    trust_remote_code: bool = True,
+    revision: Optional[str] = None,
+) -> bool:
     """
     Checks whether a model is a causal (auto-regressive) language model.
 
@@ -73,6 +81,9 @@ def _is_causal_model(model_name_or_path: str) -> bool:
 
     Args:
         model_name_or_path: The name or path of the model.
+        trust_remote_code: Whether a custom config class may be loaded from
+            the repository.
+        revision: Optional Hub revision (branch, tag or commit) to inspect.
 
     Returns:
         True if the model is a causal LM, False otherwise. Models without a
@@ -80,7 +91,10 @@ def _is_causal_model(model_name_or_path: str) -> bool:
         instead of raising.
     """
     try:
-        config = AutoConfig.from_pretrained(model_name_or_path, trust_remote_code=True)
+        config = AutoConfig.from_pretrained(
+            model_name_or_path,
+            **hub_kwargs(trust_remote_code, revision),
+        )
     except (OSError, ValueError):
         return False
     causal_only_types = _get_causal_only_model_types()
@@ -103,11 +117,65 @@ def get_model(
     model_name_or_path: str,
     truncate: bool = False,
     max_tokens: Optional[int] = None,
+    model_type: str = "auto",
+    trust_remote_code: bool = True,
+    revision: Optional[str] = None,
 ):
     """
     Loads a STEB model.
 
-    Dispatches in four stages:
+    Args:
+        model_name_or_path: The name or path of the model to load.
+        truncate: If True, truncate each text to the token cap instead of
+            chunking and mean-pooling. No-op for non-tokenizer models.
+        max_tokens: Optional per-text token cap, capped at the model's
+            native maximum. No-op for non-tokenizer models.
+        model_type: How to load the model. "auto" detects it (see
+            :func:`_detect_model_type`), "hf" uses a transformers encoder with
+            mean pooling, "causal" a causal LM with last-token pooling, and
+            "sentence_transformer" the pooling and normalization modules of
+            the repository itself.
+        trust_remote_code: Whether code from the model repository may run. If
+            False, models that need it are refused with a
+            :class:`~steb.models.loading.RemoteCodeError`.
+        revision: Optional Hub revision (branch, tag or commit) to load. No-op
+            for local checkpoints and models that are not on the Hub.
+
+    Returns:
+        An instance of a STEBModel.
+    """
+    if model_type not in MODEL_TYPES:
+        raise ValueError(f"Unknown model type: {model_type!r}. Supported: {MODEL_TYPES}")
+
+    resolved_type = model_type
+    if model_type == "auto":
+        resolved_type = _detect_model_type(model_name_or_path, trust_remote_code, revision)
+
+    model_cls = get_model_registry()[resolved_type]
+    model = model_cls(
+        model_name_or_path,
+        truncate=truncate,
+        max_tokens=max_tokens,
+        trust_remote_code=trust_remote_code,
+        revision=revision,
+    )
+    model.requested_model_type = model_type
+    model.model_type = resolved_type
+
+    if model_type == "auto" and resolved_type in ("hf", "causal"):
+        _warn_if_pooling_differs(model_name_or_path, model.pooling, revision)
+    return model
+
+
+def _detect_model_type(
+    model_name_or_path: str,
+    trust_remote_code: bool = True,
+    revision: Optional[str] = None,
+) -> str:
+    """
+    Detects which loader a model needs.
+
+    Dispatches in five stages:
       1. Match the prefix of ``model_name_or_path`` (the part before ``":"``)
          against each registered class's ``supported_models`` list.
       2. If the path points at a LISA checkpoint directory (detected via
@@ -121,35 +189,60 @@ def get_model(
       5. Otherwise fall back to :class:`HFModel`.
 
     Args:
-        model_name_or_path: The name or path of the model to load.
-        truncate: If True, truncate each text to the token cap instead of
-            chunking and mean-pooling. No-op for non-tokenizer models.
-        max_tokens: Optional per-text token cap, capped at the model's
-            native maximum. No-op for non-tokenizer models.
+        model_name_or_path: The name or path of the model.
+        trust_remote_code: Whether code from the model repository may run.
+        revision: Optional Hub revision (branch, tag or commit) to inspect.
 
     Returns:
-        An instance of a STEBModel.
+        The model's key in the model registry.
     """
-    kwargs = {"truncate": truncate, "max_tokens": max_tokens}
-
-    registry = get_model_registry()
     # Allow models to be referenced with prefixes, e.g. "lftk:config.yaml" or
     # "tfidfngrams:/path/to/vectorizers.pkl" by matching on the part before ":".
     prefix = model_name_or_path.split(":", 1)[0]
-    for model_cls in registry.values():
+    for name, model_cls in get_model_registry().items():
         if prefix in getattr(model_cls, "supported_models", []):
-            return model_cls(model_name_or_path, **kwargs)
+            return name
 
     if is_lisa_model(model_name_or_path):
-        return registry["lisa"](model_name_or_path, **kwargs)
+        return "lisa"
+    if is_sentence_transformer_model(model_name_or_path, revision):
+        return "sentence_transformer"
+    if _is_causal_model(model_name_or_path, trust_remote_code, revision):
+        return "causal"
+    return "hf"
 
-    if is_sentence_transformer_model(model_name_or_path):
-        return registry["sentence_transformer"](model_name_or_path, **kwargs)
 
-    if _is_causal_model(model_name_or_path):
-        return registry["causal"](model_name_or_path, **kwargs)
+def _warn_if_pooling_differs(
+    model_name_or_path: str,
+    pooling: str,
+    revision: Optional[str] = None,
+) -> None:
+    """
+    Warns if auto-detection ignores what the repository itself specifies.
 
-    return registry["hf"](model_name_or_path, **kwargs)
+    Args:
+        model_name_or_path: The name or path of the model.
+        pooling: The pooling mode STEB uses, as named by sentence-transformers.
+        revision: Optional Hub revision (branch, tag or commit) to inspect.
+    """
+    try:
+        described = describe_sentence_transformer_config(model_name_or_path, revision)
+    except Exception as e:
+        # The warning is informative only and must never stop a run.
+        print(colored(f"Could not check the pooling configuration of {model_name_or_path}: {e}", "yellow"))
+        return
+    if described is None or described == (pooling, []):
+        return
+
+    own_pooling, extra_modules = described
+    wanted = " followed by ".join([f"'{own_pooling}' pooling", *extra_modules])
+    print(colored(
+        f"WARNING: the sentence-transformers configuration of {model_name_or_path} specifies "
+        f"{wanted}, but STEB is using '{pooling}' pooling only. To use the repository's own "
+        f"configuration, pass --model-type sentence_transformer (or "
+        f"model_type=\"sentence_transformer\" in Python).",
+        "yellow",
+    ))
 
 
 def get_all_datasets() -> List[str]:
@@ -217,6 +310,8 @@ def _write_evaluation_log(
     run_name: Optional[str],
     successes: List[Tuple[str, int, str]],
     failures: List[Tuple[str, int, str, str]],
+    model_loading: Optional[Dict[str, Any]] = None,
+    reused: Optional[List[Tuple[str, int, str]]] = None,
 ) -> str:
     """
     Writes a JSON log of the evaluation run to the output folder.
@@ -227,11 +322,15 @@ def _write_evaluation_log(
         run_name: Optional run identifier (e.g. preset name or task).
         successes: List of (dataset, episode_size, task) tuples that succeeded.
         failures: List of (dataset, episode_size, task, error_message) tuples that failed.
+        model_loading: How the model was loaded (see STEBModel.get_load_info).
+        reused: The entries of successes that were not computed by this run,
+            because their metrics file already existed.
 
     Returns:
         The path to the written log file.
     """
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    # Microseconds keep fast consecutive tasks of a preset from overwriting each other's log.
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     parts = [model_name]
     if run_name:
         parts.append(run_name)
@@ -242,10 +341,11 @@ def _write_evaluation_log(
         "timestamp": datetime.now().isoformat(),
         "model": model_name,
         "run_name": run_name,
+        "model_loading": model_loading,
         "num_succeeded": len(successes),
         "num_failed": len(failures),
         "successes": [
-            {"dataset": d, "episode_size": e, "task": t}
+            {"dataset": d, "episode_size": e, "task": t, "reused": (d, e, t) in (reused or [])}
             for d, e, t in successes
         ],
         "failures": [
@@ -653,6 +753,9 @@ def evaluate(
 
     successes: List[Tuple[str, int, str]] = []
     failures: List[Tuple[str, int, str, str]] = []
+    reused: List[Tuple[str, int, str]] = []
+    model_loading = model.get_load_info() if hasattr(model, "get_load_info") else None
+    print(colored(f"Model loading: {model_loading}", "cyan"))
 
     def safe_load(
         loader: DatasetLoader,
@@ -810,6 +913,7 @@ def evaluate(
             ):
                 print(colored(f"    -> Skipping (results already exist)", "yellow"))
                 successes.append((dataset_name, episode_size, current_task_name))
+                reused.append((dataset_name, episode_size, current_task_name))
                 continue
 
         raw_submetrics_config = task_config.get("submetrics", {})
@@ -886,6 +990,7 @@ def evaluate(
             ):
                 print(colored(f"    -> Skipping (results already exist)", "yellow"))
                 successes.append((dataset_name, episode_size, current_task_name))
+                reused.append((dataset_name, episode_size, current_task_name))
                 continue
 
             if "processor" in task_config:
@@ -951,6 +1056,14 @@ def evaluate(
             failures.append((dataset_name, episode_size, current_task_name, error_msg))
 
     _print_evaluation_summary(successes, failures)
+    if reused:
+        # The results folder does not encode the loading options.
+        print(colored(
+            f"NOTE: {len(reused)} result(s) already existed and were not computed again. If they "
+            f"were computed with other loading options (e.g. another --model-type or --revision), "
+            f"use --force-rerun or a different --output-folder.",
+            "yellow",
+        ))
 
     model_str = os.path.basename(model.model_name_or_path)
     if model_str == "":
@@ -962,5 +1075,7 @@ def evaluate(
         run_name,
         successes,
         failures,
+        model_loading=model_loading,
+        reused=reused,
     )
     return {"successes": successes, "failures": failures, "log_path": log_path}
