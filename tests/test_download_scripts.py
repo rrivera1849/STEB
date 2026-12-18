@@ -274,3 +274,42 @@ def test_access_denied_is_not_retried(tmp_path):
     assert result.returncode == 1
     assert "Attempt 1/3 failed" in result.stdout
     assert "Attempt 2/3" not in result.stdout
+
+
+def test_interrupted_transfer_is_resumed(tmp_path):
+    """A fake curl that writes half the file and fails until it is asked to resume."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "curl.log"
+    curl = bin_dir / "curl"
+    curl.write_text(f"""#!/bin/sh
+echo "$*" >> "{log}"
+while [ "$#" -gt 0 ]; do [ "$1" = "-o" ] && file="$2"; shift; done
+if [ -s "$file" ]; then printf "lo" >> "$file"; exit 0; fi
+printf "hel" > "$file"
+exit 56
+""")
+    curl.chmod(0o755)
+
+    lib = REPO_ROOT / "scripts" / "download_lib.sh"
+    result = run_sh(["-c", f'. "{lib}"\ncd "{tmp_path}"\nfetch https://example.org/a.txt a.txt'], path=bin_dir)
+
+    assert result.returncode == 0, result.stdout
+    assert (tmp_path / "a.txt").read_text() == "hello"
+    assert "resuming (1/5)" in result.stdout
+    assert all("-C -" in line for line in log.read_text().splitlines())
+
+
+def test_http_error_is_not_resumed(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "curl.log"
+    curl = bin_dir / "curl"
+    curl.write_text(f'#!/bin/sh\necho call >> "{log}"\nexit 22\n')
+    curl.chmod(0o755)
+
+    lib = REPO_ROOT / "scripts" / "download_lib.sh"
+    result = run_sh(["-c", f'. "{lib}"\ncd "{tmp_path}"\nfetch https://example.org/a.txt a.txt'], path=bin_dir)
+
+    assert result.returncode == 22
+    assert log.read_text().count("call") == 1

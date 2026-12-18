@@ -3,6 +3,8 @@
 
 MAX_ATTEMPTS=3
 RETRY_DELAY="${STEB_RETRY_DELAY:-5}"  # seconds
+FETCH_ATTEMPTS=5  # resumed transfers per download attempt
+CURL_HTTP_ERROR=22  # exit status of curl -f on an HTTP error, which resuming cannot fix
 NO_RETRY_STATUS=120  # exit status of failures that a retry cannot fix
 MISSING=""
 
@@ -102,11 +104,23 @@ report_missing() {
 }
 
 # fetch <url> <file> [curl options...]: fails on HTTP errors and stalled transfers.
+# An interrupted transfer is resumed where it stopped, because some servers
+# reset long transfers at about the same point every time.
 fetch() {
     url="$1"
     file="$2"
     shift 2
-    curl -fL --progress-bar --connect-timeout 30 --speed-limit 1 --speed-time 60 "$@" -o "$file" "$url"
+    fetch_try=1
+    while :; do
+        curl -fL --progress-bar --connect-timeout 30 --speed-limit 1 --speed-time 60 -C - "$@" -o "$file" "$url" && return 0
+        fetch_status=$?
+        if [ "$fetch_status" -eq "$CURL_HTTP_ERROR" ] || [ "$fetch_try" -ge "$FETCH_ATTEMPTS" ]; then
+            return "$fetch_status"
+        fi
+        echo "Transfer of ${file} interrupted (curl exit status ${fetch_status}), resuming (${fetch_try}/${FETCH_ATTEMPTS})" >&2
+        fetch_try=$((fetch_try + 1))
+        sleep "$RETRY_DELAY"
+    done
 }
 
 # extract_zip [unzip options...] <zip> [members...]: unzip, where status 1 is only a warning.
