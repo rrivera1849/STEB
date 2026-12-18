@@ -975,6 +975,9 @@ def evaluate(
                 reused.append((dataset_name, episode_size, current_task_name))
                 continue
 
+        # Seed every run, so its result does not depend on the runs before it in this call.
+        set_seed(seed)
+
         raw_submetrics_config = task_config.get("submetrics", {})
         needs_metadata = False
         if raw_submetrics_config:

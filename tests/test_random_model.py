@@ -1,7 +1,9 @@
+import json
+
 import numpy as np
 from transformers import set_seed
 
-from steb.core import get_model
+from steb.core import evaluate, get_model
 from steb.models.random_model import RandomModel
 
 
@@ -44,3 +46,23 @@ class TestRandomModelEmbedding:
         second = model.embed_multiple(episodes, batch_size=4)
 
         np.testing.assert_array_equal(first, second)
+
+
+
+def test_run_does_not_depend_on_earlier_runs_in_the_same_call(tmp_path):
+    """Probing gets the same metrics alone as after another run in one evaluate() call."""
+    def probing_metrics(folder, datasets):
+        evaluate(
+            get_model("random"),
+            datasets,
+            episode_sizes=[1],
+            n_episodes_per_class=1,
+            output_folder=str(folder),
+        )
+        return json.loads((folder / "dummy_probing" / "random" / "1_1" / "probing" / "metrics.json").read_text())
+
+    after_other_run = probing_metrics(tmp_path / "together", ["dummy_clustering", "dummy_probing"])
+    alone = probing_metrics(tmp_path / "alone", ["dummy_probing"])
+
+    assert any((tmp_path / "together" / "dummy_clustering").rglob("metrics.json"))
+    assert after_other_run == alone
