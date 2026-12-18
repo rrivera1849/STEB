@@ -6,8 +6,10 @@ contributor is most likely to make. Designed to run both locally
 (before opening a PR) and in CI on every PR that touches those paths.
 
 It also checks each submitted model's results for completeness against the
-shared-task boards (``steb/scoring/boards/v1.yaml``). The board file is read
-with PyYAML alone, so the script needs nothing but PyYAML.
+shared-task boards (``steb/scoring/boards/v1.yaml``), and checks that each run
+evaluated the reference data: its ``data.json`` must match the fingerprint in
+``steb/scoring/boards/v1_data.json``. Both files are read with PyYAML and the
+standard library alone, so the script needs nothing but PyYAML.
 
 Exit code 0 = clean. Non-zero = at least one failure.
 """
@@ -18,7 +20,7 @@ import json
 import math
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import yaml
 
@@ -30,6 +32,19 @@ _SUBMITTED_RESULTS_DIR = _REPO_ROOT / "submitted_results"
 _MODELS_FILE = _REPO_ROOT / "scripts" / "models_all.txt"
 _LEADERBOARD_MD = _REPO_ROOT / "docs" / "leaderboard.md"
 _BOARDS_FILE = _REPO_ROOT / "steb" / "scoring" / "boards" / "v1.yaml"
+_DATA_REFERENCE_FILE = _REPO_ROOT / "steb" / "scoring" / "boards" / "v1_data.json"
+
+# Copies of steb.fingerprint.DATA_FILE and FINGERPRINT_FIELDS, so that STEB need
+# not be installed. tests/test_validate_submission.py keeps them in sync.
+_DATA_FILE = "data.json"
+_FINGERPRINT_FIELDS: Tuple[str, ...] = (
+    "scheme",
+    "n_classes",
+    "n_texts",
+    "min_texts_per_class",
+    "max_texts_per_class",
+    "sha256",
+)
 
 # Maps board id -> (missing runs, runs at another episode configuration)
 Completeness = Dict[str, Tuple[List[str], List[str]]]
@@ -235,6 +250,117 @@ def check_results_complete(
     return completeness
 
 
+def load_data_reference(path: Path = _DATA_REFERENCE_FILE) -> Dict[str, Dict[str, Any]]:
+    """Read the data reference of the boards, without importing STEB.
+
+    Args:
+        path: The data reference file.
+
+    Returns:
+        A dict mapping ``<dataset> <task> <episode_config>`` to the fingerprint
+        that the run must have. Empty if the file does not exist.
+    """
+    if not path.exists():
+        return {}
+    with open(path, encoding="utf-8") as f:
+        entries = json.load(f)["entries"]
+    return {f"{e['dataset']} {e['task']} {e['episode_config']}": e for e in entries}
+
+
+def check_results_data(
+    short_name: str,
+    boards: Dict[str, List[Dict[str, Any]]],
+    reference: Dict[str, Dict[str, Any]],
+    results_dir: Path = _SUBMITTED_RESULTS_DIR,
+) -> Tuple[List[str], List[str]]:
+    """Check that a submitted model's runs evaluated the reference data.
+
+    Only the runs that count are checked: those at the entry's episode
+    configuration, with a valid metric. A run is checked once, even if it is
+    on several boards. As in ``steb score``, a run whose fingerprint differs
+    from the reference does not count, and a run without ``data.json`` (or
+    without a reference fingerprint) is unverified.
+
+    Args:
+        short_name: The model folder name.
+        boards: From ``load_board_entries``.
+        reference: From ``load_data_reference``.
+        results_dir: The results folder.
+
+    Returns:
+        The runs whose data differ, with the expected and found sizes, and the
+        unverified runs, as ``<dataset> <task> <episode_config>`` strings.
+    """
+    data_mismatched, unverified = [], []
+    entries = {
+        f"{e['dataset']} {e['task']} {e['episode_config']}": e
+        for board_entries in boards.values() for e in board_entries
+    }
+    for run, entry in sorted(entries.items()):
+        folder = results_dir / entry["dataset"] / short_name / entry["episode_config"] / entry["task"]
+        if not _has_valid_metric(folder / "metrics.json", entry["metric"]):
+            continue
+        expected, found = reference.get(run), _read_fingerprint(folder / _DATA_FILE)
+        if expected is None or found is None or expected["scheme"] != found["scheme"]:
+            unverified.append(run)
+        elif expected["sha256"] != found["sha256"]:
+            data_mismatched.append(
+                f"{run} (expected {expected['n_classes']} classes and {expected['n_texts']} texts, "
+                f"found {found['n_classes']} classes and {found['n_texts']} texts)"
+            )
+    return data_mismatched, unverified
+
+
+def _read_fingerprint(data_file: Path) -> Optional[Dict[str, Any]]:
+    """Read the data fingerprint that a run wrote next to its metrics.
+
+    Args:
+        data_file: The run's ``data.json``.
+
+    Returns:
+        The fingerprint, or None if the file is absent, unreadable or not a
+        fingerprint.
+    """
+    try:
+        data = json.loads(data_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or any(field not in data for field in _FINGERPRINT_FIELDS):
+        return None
+    return data
+
+
+def describe_data_checks(
+    short_name: str,
+    data_mismatched: List[str],
+    unverified: List[str],
+) -> Tuple[List[str], List[str]]:
+    """Describe the runs whose data differ from the reference, and the unverified runs.
+
+    Args:
+        short_name: The model folder name.
+        data_mismatched: From ``check_results_data``.
+        unverified: From ``check_results_data``.
+
+    Returns:
+        The errors (one per run whose data differ) and the warnings (one for
+        all unverified runs).
+    """
+    errors = [
+        f"Entry '{short_name}': {run} evaluated other data than the reference, so it does not count. "
+        f"Download the dataset again and rerun it with --force-reload --force-rerun."
+        for run in data_mismatched
+    ]
+    warnings = []
+    if unverified:
+        warnings.append(
+            f"Entry '{short_name}': the data of {len(unverified)} run(s) could not be checked, usually "
+            f"because they have no {_DATA_FILE} (run before STEB recorded it): "
+            f"{'; '.join(unverified[:5])}" + (f"; and {len(unverified) - 5} more" if len(unverified) > 5 else "")
+        )
+    return errors, warnings
+
+
 def _has_valid_metric(metrics_file: Path, metric: str) -> bool:
     """Check that a metrics file holds a metric as a finite number between 0 and 1.
 
@@ -307,6 +433,7 @@ def validate(strict: bool = False) -> int:
     models_in_file = collect_models_in_models_file()
     models_in_leaderboard = collect_models_in_leaderboard()
     boards = load_board_entries()
+    data_reference = load_data_reference()
 
     declared_short_names: Set[str] = set()
     for idx, entry in enumerate(entries):
@@ -341,6 +468,14 @@ def validate(strict: bool = False) -> int:
             # submission must complete, so incompleteness only warns unless --strict.
             messages = describe_completeness(short_name, check_results_complete(short_name, boards))
             (errors if strict else warnings).extend(messages)
+
+            # Runs on other data are errors even without --strict: they look complete, but do not count.
+            data_errors, data_warnings = describe_data_checks(
+                short_name,
+                *check_results_data(short_name, boards, data_reference),
+            )
+            errors.extend(data_errors)
+            warnings.extend(data_warnings)
 
     # Orphans on disk: submitted_results entries with no SUBMISSIONS.yaml row.
     for orphan in sorted(short_names_on_disk - declared_short_names):
