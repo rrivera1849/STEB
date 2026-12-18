@@ -49,3 +49,5 @@ tfidfngrams_fineweb_sample10bt_1-3grams.pkl
 tfidfngrams_mud_subset_1-2grams.pkl
 tfidfngrams_mud_subset_1-3grams.pkl
 functionwordfreq
+scrubghetti/NanoSig-841K
+scrubghetti/NanoSig-Ettin-150M
