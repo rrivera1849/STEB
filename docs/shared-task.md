@@ -169,6 +169,11 @@ The model folder name is the last part of the model id, e.g. `LUAR-MUD` for `rri
 Its embedding of a text depends on the rest of the batch, usually because of padding: for example, last-token pooling that assumes right padding on a left-padded tokenizer.
 Such a model gets different scores depending on the batch size.
 
+**A run fails with `CUDA out of memory`.**
+Retrieval on `amazon` and `fanfiction` can need more than a 40 GB GPU at the default batch size of 32, as LUAR-MUD does.
+Run the same command again with `--batch-size 8`; finished runs are skipped.
+A model that passes `steb check` should get the same scores at any batch size.
+
 **`steb score` lists runs "at another episode configuration".**
 They were run with other settings than the boards expect, e.g. with the `benchmark` preset on a dataset whose download is incomplete, or with `-e`/`--n-episodes-per-class`.
 Run them again with `--preset shared-task`.

@@ -133,6 +133,7 @@ class TestCommandLine:
         output = capsys.readouterr().out
         assert "planned:" in output
         assert f"0 of {len(runs)} planned runs have results" in output
+        assert "--batch-size 8" in output
 
     def test_dataset_option(self, monkeypatch, tmp_path, evaluate_calls):
         monkeypatch.setattr(

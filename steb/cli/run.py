@@ -389,6 +389,12 @@ def report_written_runs(
     print(colored(f"{len(pinned) - len(absent)} of {len(pinned)} planned runs have results at their episode configuration.", color))
     for dataset, task, episode_config in absent:
         print(colored(f"  no results: {dataset} {task} {episode_config}", "yellow"))
+    if absent:
+        print(colored(
+            "Run the same command again to retry them, finished runs are skipped. "
+            "If they ran out of GPU memory, add e.g. --batch-size 8.",
+            "yellow",
+        ))
     print(colored(f"Score them with: steb score {output_folder} --model {model_folder}", "cyan"))
 
 
