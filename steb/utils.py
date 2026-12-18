@@ -6,6 +6,7 @@ left to HuggingFace itself (configurable via the standard ``HF_DATASETS_CACHE``
 and ``HF_HOME`` environment variables).
 """
 import os
+import sys
 import configparser
 from pathlib import Path
 from termcolor import cprint
@@ -49,12 +50,13 @@ PROCESSED_DATA_DIR = get_config_value("STEB_PROCESSED_DATA_DIR", "Application_Pa
 RESULTS_DIR = get_config_value("STEB_RESULTS_DIR", "Application_Paths", "results_dir", DEFAULT_RESULTS_DIR)
 RAW_DATASETS_DIR = get_config_value("STEB_RAW_DATASETS_DIR", "Application_Paths", "raw_datasets_dir", DEFAULT_RAW_DATASETS_DIR)
 
-cprint("Processed data directory: ", "blue", end="")
-cprint(PROCESSED_DATA_DIR, "white", "on_blue")
-cprint("Results directory: ", "blue", end="")
-cprint(RESULTS_DIR, "white", "on_blue")
-cprint("Raw datasets directory: ", "blue", end="")
-cprint(RAW_DATASETS_DIR, "white", "on_blue")
+# Printed to stderr, so that commands such as ``steb score --json`` print clean output.
+cprint("Processed data directory: ", "blue", end="", file=sys.stderr)
+cprint(PROCESSED_DATA_DIR, "white", "on_blue", file=sys.stderr)
+cprint("Results directory: ", "blue", end="", file=sys.stderr)
+cprint(RESULTS_DIR, "white", "on_blue", file=sys.stderr)
+cprint("Raw datasets directory: ", "blue", end="", file=sys.stderr)
+cprint(RAW_DATASETS_DIR, "white", "on_blue", file=sys.stderr)
 
 # Ensure directories exist (except valid raw_datasets which must be provided by user or exist)
 os.makedirs(PROCESSED_DATA_DIR, exist_ok=True)

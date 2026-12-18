@@ -1,6 +1,9 @@
 """Checks that the shared-task preset runs exactly what the v1 boards score."""
+import sys
+
 import pytest
 
+import steb.cli.run as cli
 from steb.core import _iter_task_configs
 from steb.presets import (
     SHARED_TASK_BOARD_VERSION,
@@ -85,3 +88,57 @@ def test_filter_keeps_settings():
     with pytest.raises(ValueError, match="not in the preset"):
         filter_preset_datasets(preset, ["the_pile"])
 
+
+class TestCommandLine:
+    """The preset runs through ``steb <model> --preset shared-task``."""
+
+    @pytest.fixture
+    def evaluate_calls(self, monkeypatch) -> list:
+        """Records the runs that the CLI asks for, without loading a model."""
+        calls = []
+        monkeypatch.setattr(cli, "get_model", lambda name, **kwargs: None)
+        monkeypatch.setattr(cli, "evaluate", lambda model, datasets, **kwargs: calls.append((datasets, kwargs)))
+        return calls
+
+    @staticmethod
+    def _runs(calls: list) -> set:
+        """
+        Turns recorded ``evaluate`` calls into runs.
+
+        Args:
+            calls: From the ``evaluate_calls`` fixture.
+
+        Returns:
+            The (dataset, task, episode_config) runs.
+        """
+        return {
+            (dataset, kwargs["task_name"], f"{kwargs['episode_sizes'][0]}_{kwargs['n_episodes_per_class']}")
+            for datasets, kwargs in calls
+            for dataset in datasets
+        }
+
+    def test_full_run(self, monkeypatch, tmp_path, evaluate_calls):
+        monkeypatch.setattr(sys, "argv", ["steb", "my/model", "--preset", "shared-task", "--output-folder", str(tmp_path)])
+        cli.main()
+
+        assert self._runs(evaluate_calls) == get_board_runs()
+
+    def test_debug_runs_one_dataset_per_task(self, monkeypatch, tmp_path, evaluate_calls, capsys):
+        monkeypatch.setattr(sys, "argv", ["steb", "my/model", "--preset", "shared-task", "--debug", "--output-folder", str(tmp_path)])
+        cli.main()
+
+        runs = self._runs(evaluate_calls)
+        assert runs <= get_board_runs()
+        assert sorted(task for _, task, _ in runs) == sorted({task for _, task, _ in get_board_runs()})
+        output = capsys.readouterr().out
+        assert "planned:" in output
+        assert f"0 of {len(runs)} planned runs have results" in output
+
+    def test_dataset_option(self, monkeypatch, tmp_path, evaluate_calls):
+        monkeypatch.setattr(
+            sys, "argv",
+            ["steb", "my/model", "--preset", "shared-task", "--dataset", "eWAVE", "--output-folder", str(tmp_path)],
+        )
+        cli.main()
+
+        assert self._runs(evaluate_calls) == {run for run in get_board_runs() if run[0] == "eWAVE"}
