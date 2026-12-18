@@ -1,0 +1,1 @@
+{"acc_mean": 0.9567676767676768, "distractor_acc_mean": 0.023265993265993264, "_per_label": {"contraction": {"acc_mean": 1.0, "distractor_acc_mean": 0.0}, "emotives": {"acc_mean": 0.990909090909091, "distractor_acc_mean": 0.04696969696969697}, "nbr_substitution": {"acc_mean": 0.8793939393939394, "distractor_acc_mean": 0.02282828282828283}}}

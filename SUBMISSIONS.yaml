@@ -20,3 +20,13 @@
   hf_id: Blablablab/multilingual-style-representation-Llama-3.2
   run_command: steb "Blablablab/multilingual-style-representation-Llama-3.2"
   contributor: rrivera1849
+
+- short_name: NanoSig-841K
+  hf_id: scrubghetti/NanoSig-841K
+  run_command: hf download scrubghetti/NanoSig-841K --local-dir NanoSig-841K && STEB_RESULTS_DIR=./submitted_results python NanoSig-841K/run_steb.py
+  contributor: BNasraoui
+
+- short_name: NanoSig-Ettin-150M
+  hf_id: scrubghetti/NanoSig-Ettin-150M
+  run_command: hf download scrubghetti/NanoSig-Ettin-150M --local-dir NanoSig-Ettin-150M && STEB_RESULTS_DIR=./submitted_results python NanoSig-Ettin-150M/run_steb.py
+  contributor: BNasraoui
