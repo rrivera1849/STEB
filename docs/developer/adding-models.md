@@ -71,3 +71,28 @@ Model type is auto-detected from the HuggingFace config. Encoder vs. causal vs. 
         "my_model": MyModel,
     }
     ```
+
+## Approving a Model That Needs Its Own Code
+
+With `--no-trust-remote-code`, models that run code from their repository are refused, unless the STEB maintainers reviewed that code.
+Reviewed models are listed in `steb/models/approved_remote_code.json`, and run their own code at the reviewed commit only.
+Requesting any other `--revision` of an approved model is refused, so a later change to the repository cannot run unreviewed code.
+Local checkpoints are never approved.
+
+To approve a model:
+
+1. Pick the commit to approve, e.g. `python -c "from huggingface_hub import HfApi; print(HfApi().model_info('org/model').sha)"`.
+2. Read every code file the model runs at that commit: the files named by `auto_map` in `config.json` and `tokenizer_config.json`, the custom sentence-transformers modules, and whatever those import from other repositories.
+3. Add an entry with the full 40-character commit, the files you reviewed and the date:
+
+    ```json
+    "org/model": {
+      "revision": "<full commit hash>",
+      "reviewed_files": ["model.py"],
+      "approved_on": "YYYY-MM-DD"
+    }
+    ```
+
+4. Check that `steb <task> org/model --no-trust-remote-code` runs, and that the run log in `{output_folder}/logs/` shows `"remote_code_approved": true`.
+
+When the repository changes, review the new commit before updating `revision`.

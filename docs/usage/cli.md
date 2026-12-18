@@ -69,7 +69,7 @@ steb "BAAI/bge-base-en-v1.5" --model-type sentence_transformer
 
 The results folder does not depend on these options. When you change them for the same model, use `--force-rerun` or another `--output-folder`; otherwise existing results are kept.
 
-With `--no-trust-remote-code`, no code from the model repository runs, and models that need it (e.g. `rrivera1849/LUAR-MUD`) are refused with an explanation. This includes models whose config names a custom `AutoModel` or tokenizer class, custom sentence-transformers modules, and pickled `tfidfngrams:` vectorizers. The option concerns models only: a few datasets are loaded with a dataset script from the Hub in either case.
+With `--no-trust-remote-code`, no code from the model repository runs, and models that need it (e.g. `jinaai/jina-embeddings-v3`) are refused with an explanation. The exception are models whose code the STEB maintainers reviewed, listed in `steb/models/approved_remote_code.json` (currently `rrivera1849/LUAR-MUD` and `rrivera1849/LUAR-CRUD`): they run their own code at the reviewed commit, and other revisions of them are refused. See [Approving a model](../developer/adding-models.md#approving-a-model-that-needs-its-own-code). This includes models whose config names a custom `AutoModel` or tokenizer class, custom sentence-transformers modules, and pickled `tfidfngrams:` vectorizers. The option concerns models only: a few datasets are loaded with a dataset script from the Hub in either case.
 
 How the model was loaded, including the resolved commit, is recorded under `model_loading` in the run log (`{output_folder}/logs/`).
 

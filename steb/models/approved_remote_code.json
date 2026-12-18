@@ -1,0 +1,21 @@
+{
+  "description": "Hub models whose repository code the STEB maintainers reviewed. With --no-trust-remote-code (trust_remote_code=False), these models still run their own code, but only at the reviewed commit. To approve a model, read every code file it runs at one commit, then add it here with that full commit hash. See docs/developer/adding-models.md.",
+  "models": {
+    "rrivera1849/LUAR-MUD": {
+      "revision": "a811e5b7bc7d9f623f49536c18fe6d96bec26ae1",
+      "reviewed_files": [
+        "config.py",
+        "model.py"
+      ],
+      "approved_on": "2026-12-17"
+    },
+    "rrivera1849/LUAR-CRUD": {
+      "revision": "27c903cfaaa8d8f8dc40df42b21e3aa96bfdc4ab",
+      "reviewed_files": [
+        "config.py",
+        "model.py"
+      ],
+      "approved_on": "2026-12-17"
+    }
+  }
+}

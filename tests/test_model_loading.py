@@ -12,13 +12,20 @@ from huggingface_hub import snapshot_download
 import steb.cli.run as cli
 from steb.core import evaluate, get_model
 from steb.models.hf_model import HFModel
-from steb.models.loading import RemoteCodeError, describe_sentence_transformer_config
+from steb.models.loading import (
+    RemoteCodeError,
+    apply_remote_code_approval,
+    describe_sentence_transformer_config,
+    load_approved_remote_code,
+)
 from steb.models.sentence_transformer_model import SentenceTransformerModel
 
 # Tiny checkpoint from the sentence-transformers test suite (~18MB).
 TINY_MODEL = "sentence-transformers-testing/stsb-bert-tiny-safetensors"
 TINY_REVISION = "f3cb857cba53019a20df283396bcca179cf051a4"
 LUAR_MODEL = "rrivera1849/LUAR-MUD"
+# Needs code from its repository and is not approved.
+UNAPPROVED_REMOTE_CODE_MODEL = "jinaai/jina-embeddings-v3"
 
 TEXTS = ["I really can't believe how good that was!", "The committee reviewed the report."]
 EPISODES = [[text] for text in TEXTS]
@@ -147,7 +154,7 @@ class TestRemoteCodeOff:
 
     def test_hub_model_needing_code_is_refused(self):
         with pytest.raises(RemoteCodeError, match="--no-trust-remote-code"):
-            get_model(LUAR_MODEL, trust_remote_code=False)
+            get_model(UNAPPROVED_REMOTE_CODE_MODEL, trust_remote_code=False)
 
     @pytest.mark.parametrize("model_type", ["auto", "hf", "causal", "sentence_transformer"])
     def test_custom_model_with_builtin_type_is_refused(self, tiny_checkpoint, code_marker, model_type):
@@ -279,6 +286,7 @@ class TestRunLog:
             "max_length": 128,
             "truncate": False,
             "trust_remote_code": False,
+            "remote_code_approved": False,
             "requested_revision": TINY_REVISION,
             "revision": TINY_REVISION,
         }
@@ -344,6 +352,52 @@ class TestCommandLine:
         ]
 
     def test_refused_model_exits_with_message(self, monkeypatch):
-        monkeypatch.setattr(sys, "argv", ["steb", "--preset", "sanity", LUAR_MODEL, "--no-trust-remote-code"])
+        monkeypatch.setattr(
+            sys, "argv", ["steb", "--preset", "sanity", UNAPPROVED_REMOTE_CODE_MODEL, "--no-trust-remote-code"],
+        )
         with pytest.raises(SystemExit, match="needs code from its own repository"):
             cli.main()
+
+
+class TestApprovedRemoteCode:
+    """Verify that approved models run their reviewed code, and only at the approved commit."""
+
+    APPROVED = {"org/reviewed-model": {"revision": "a" * 40}}
+
+    def test_trusted_loading_is_unchanged(self):
+        assert apply_remote_code_approval("org/reviewed-model", True, None, self.APPROVED) == (True, None, False)
+
+    def test_unlisted_model_stays_untrusted(self):
+        assert apply_remote_code_approval("org/other-model", False, "main", self.APPROVED) == (False, "main", False)
+
+    @pytest.mark.parametrize("revision", [None, "a" * 40])
+    def test_approved_model_is_pinned_to_its_commit(self, revision):
+        assert apply_remote_code_approval("org/reviewed-model", False, revision, self.APPROVED) == (True, "a" * 40, True)
+
+    @pytest.mark.parametrize("revision", ["main", "a" * 7, "b" * 40])
+    def test_other_revisions_of_an_approved_model_are_refused(self, revision):
+        with pytest.raises(RemoteCodeError, match="approved only at revision"):
+            apply_remote_code_approval("org/reviewed-model", False, revision, self.APPROVED)
+
+    def test_local_checkpoints_are_never_approved(self, tiny_checkpoint):
+        approved = {str(tiny_checkpoint): {"revision": "a" * 40}}
+        assert apply_remote_code_approval(str(tiny_checkpoint), False, None, approved) == (False, None, False)
+
+    def test_approval_file_pins_full_commits(self):
+        approved = load_approved_remote_code()
+        assert {"rrivera1849/LUAR-MUD", "rrivera1849/LUAR-CRUD"} <= set(approved)
+        for entry in approved.values():
+            assert len(entry["revision"]) == 40 and int(entry["revision"], 16) >= 0
+
+    def test_approved_hub_model_loads_with_remote_code_off(self):
+        default = get_model(LUAR_MODEL)
+        approved = get_model(LUAR_MODEL, trust_remote_code=False)
+
+        info = approved.get_load_info()
+        assert info["remote_code_approved"] and info["trust_remote_code"]
+        assert info["revision"] == load_approved_remote_code()[LUAR_MODEL]["revision"]
+        assert not default.get_load_info()["remote_code_approved"]
+        np.testing.assert_array_equal(
+            default.embed_multiple(EPISODES, batch_size=2),
+            approved.embed_multiple(EPISODES, batch_size=2),
+        )

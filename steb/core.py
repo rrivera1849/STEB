@@ -15,7 +15,7 @@ from transformers.models.auto.modeling_auto import (
 from .dataset_loader import DatasetLoader
 from .models import get_model_registry
 from .models.lisa_model import is_lisa_model
-from .models.loading import describe_sentence_transformer_config, hub_kwargs
+from .models.loading import apply_remote_code_approval, describe_sentence_transformer_config, hub_kwargs
 from .models.sentence_transformer_model import is_sentence_transformer_model
 from .processors.base import Processor
 from .steb_datasets import DATASET_REGISTRY
@@ -137,7 +137,9 @@ def get_model(
             the repository itself.
         trust_remote_code: Whether code from the model repository may run. If
             False, models that need it are refused with a
-            :class:`~steb.models.loading.RemoteCodeError`.
+            :class:`~steb.models.loading.RemoteCodeError`, except the models
+            in ``steb/models/approved_remote_code.json``, which run their
+            reviewed code at the approved commit.
         revision: Optional Hub revision (branch, tag or commit) to load. No-op
             for local checkpoints and models that are not on the Hub.
 
@@ -146,6 +148,18 @@ def get_model(
     """
     if model_type not in MODEL_TYPES:
         raise ValueError(f"Unknown model type: {model_type!r}. Supported: {MODEL_TYPES}")
+
+    trust_remote_code, revision, remote_code_approved = apply_remote_code_approval(
+        model_name_or_path,
+        trust_remote_code,
+        revision,
+    )
+    if remote_code_approved:
+        print(colored(
+            f"Remote code is off, but the code of {model_name_or_path} was reviewed and approved: "
+            f"running it at revision {revision}.",
+            "yellow",
+        ))
 
     resolved_type = model_type
     if model_type == "auto":
@@ -161,6 +175,7 @@ def get_model(
     )
     model.requested_model_type = model_type
     model.model_type = resolved_type
+    model.remote_code_approved = remote_code_approved
 
     if model_type == "auto" and resolved_type in ("hf", "causal"):
         _warn_if_pooling_differs(model_name_or_path, model.pooling, revision)

@@ -20,6 +20,8 @@ ST_MODULES_FILENAME = "modules.json"
 ST_ROUTER_FILENAME = "router_config.json"
 ST_WORD_EMBEDDINGS_FILENAME = "wordembedding_config.json"
 
+APPROVED_REMOTE_CODE_PATH = os.path.join(os.path.dirname(__file__), "approved_remote_code.json")
+
 ST_NAMESPACE = "sentence_transformers."
 TRUSTED_ACTIVATION_NAMESPACE = "torch.nn."
 
@@ -52,7 +54,9 @@ class RemoteCodeError(ValueError):
             f"If you trust the repository, read its code and run again without "
             f"--no-trust-remote-code. To make the model work with remote code off, as the shared "
             f"task requires, publish it with an architecture and tokenizer built into transformers "
-            f"or sentence-transformers, and without 'auto_map' entries in its config files."
+            f"or sentence-transformers, and without 'auto_map' entries in its config files, or ask "
+            f"the STEB maintainers to review its code and add it to "
+            f"steb/models/approved_remote_code.json."
         )
 
 
@@ -76,6 +80,66 @@ def hub_kwargs(
     """
     kwargs = {"trust_remote_code": trust_remote_code}
     return kwargs if revision is None else {**kwargs, "revision": revision}
+
+
+def apply_remote_code_approval(
+    model_name_or_path: str,
+    trust_remote_code: bool,
+    revision: Optional[str],
+    approved: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Tuple[bool, Optional[str], bool]:
+    """
+    Lets an approved Hub model run its own code at its reviewed commit.
+
+    Only applies when remote code is turned off. Local checkpoints are never
+    approved, because their code can differ from the reviewed commit.
+
+    Args:
+        model_name_or_path: The name or path of the model.
+        trust_remote_code: Whether repository code is trusted.
+        revision: The Hub revision that was requested, or None.
+        approved: The approved models, as in ``approved_remote_code.json``.
+            Read from that file if None.
+
+    Returns:
+        The ``trust_remote_code`` and ``revision`` to load the model with, and
+        whether the approval was used.
+
+    Raises:
+        RemoteCodeError: If the model is approved, but another revision was requested.
+    """
+    if trust_remote_code or os.path.isdir(model_name_or_path):
+        return trust_remote_code, revision, False
+
+    if approved is None:
+        approved = load_approved_remote_code()
+    entry = approved.get(model_name_or_path)
+    if entry is None:
+        return trust_remote_code, revision, False
+
+    pinned = entry["revision"]
+    if revision not in (None, pinned):
+        raise RemoteCodeError(
+            model_name_or_path,
+            f"its code is approved only at revision {pinned}, and revision '{revision}' was requested",
+        )
+    return True, pinned, True
+
+
+def load_approved_remote_code(
+    path: str = APPROVED_REMOTE_CODE_PATH,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Reads the models whose repository code was reviewed.
+
+    Args:
+        path: The approval file.
+
+    Returns:
+        A dict mapping Hub model id to its entry, holding at least ``revision``.
+    """
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)["models"]
 
 
 def read_repo_json(

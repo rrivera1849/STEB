@@ -91,6 +91,8 @@ class STEBModel(ABC):
         trust_remote_code: Whether repository code could run. None for models
             that are not loaded from a Hugging Face checkpoint.
         revision: The Hub revision that was requested, if any.
+        remote_code_approved: Whether the model runs its own code although
+            remote code was turned off, because its code was approved.
     """
 
     effective_max_tokens: Optional[int] = None
@@ -99,6 +101,7 @@ class STEBModel(ABC):
     pooling: Optional[str] = None
     trust_remote_code: Optional[bool] = None
     revision: Optional[str] = None
+    remote_code_approved: bool = False
 
     def get_load_info(self) -> Dict[str, Any]:
         """
@@ -120,6 +123,7 @@ class STEBModel(ABC):
             "max_length": getattr(self, "_resolved_max_length", None),
             "truncate": getattr(self, "truncate", None),
             "trust_remote_code": self.trust_remote_code,
+            "remote_code_approved": self.remote_code_approved,
             "requested_revision": self.revision,
             "revision": (
                 resolve_commit_hash(self.model_name_or_path, self.revision)

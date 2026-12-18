@@ -49,7 +49,8 @@ def add_common_arguments(parser):
         "--trust-remote-code",
         action=argparse.BooleanOptionalAction,
         default=True,
-        help="Whether code from the model repository may run. With --no-trust-remote-code, models that need it are refused.",
+        help="Whether code from the model repository may run. With --no-trust-remote-code, models that need it are refused, "
+        "except the reviewed models in steb/models/approved_remote_code.json, which run at their approved commit.",
     )
     parser.add_argument("--revision", default=None, help="Hub revision (branch, tag or commit) of the model. Default: the main branch.")
 
