@@ -130,7 +130,8 @@ function getColumns(tab) {
     ranked: board.ranked,
     isScore: false,
   }));
-  return [...columns, scoreColumn(board, spec.scoreLabel)];
+  // The board score comes first, right after the model, so it is never cut off.
+  return [scoreColumn(board, spec.scoreLabel), ...columns];
 }
 
 function scoreColumn(board, label) {
@@ -154,7 +155,7 @@ function defaultSortKey(tab) {
 // the rank on the sorted board, or on AI-text detection when the sorted
 // column is not ranked.
 function getRankBoard(columns, sortColumn) {
-  if (state.tab !== "applications") return columns[columns.length - 1].board;
+  if (state.tab !== "applications") return columns[0].board;
   return sortColumn && sortColumn.ranked ? sortColumn.board : DATA.boardsById[DEFAULT_APPLICATION];
 }
 
@@ -212,6 +213,7 @@ function renderHead(columns, rankBoard) {
   for (const column of columns) {
     const datasets = getDatasets(column);
     const th = el("th", {
+      className: column.isScore && state.tab !== "applications" ? "score-col" : "",
       title: `${datasets.length} datasets · metric: ${column.metrics.join(", ")}` + (column.ranked ? "" : " · not ranked"),
     }, [column.label + (column.ranked ? "" : " (not ranked)")]);
     th.appendChild(el("span", { className: "count" }, [`${datasets.length} datasets`]));
@@ -281,7 +283,7 @@ function renderModelCell(model, expanded) {
   const name = info.url
     ? el("a", { className: "model-link", href: info.url, target: "_blank", rel: "noopener" }, [model])
     : el("span", {}, [model]);
-  const cell = el("td", { className: "left model" }, [toggle, name]);
+  const cell = el("td", { className: "left model" }, [el("div", { className: "model-name" }, [toggle, name])]);
   if (info.category) cell.appendChild(el("span", { className: "category" }, [info.category]));
   return cell;
 }
@@ -293,7 +295,7 @@ function renderValueCell(column, model, highlight) {
     const lacking = result ? countLacking(column, result) : column.entries.length;
     return el("td", { className: "null", title: `${lacking} of ${column.entries.length} entries missing` }, ["—"]);
   }
-  const cell = el("td", {}, [value.toFixed(2)]);
+  const cell = el("td", { className: column.isScore && state.tab !== "applications" ? "score-col" : "" }, [value.toFixed(2)]);
   if (!column.ranked) cell.classList.add("unranked-cell");
   else if (value === highlight.best) cell.classList.add("best");
   else if (value === highlight.second) cell.classList.add("second");
@@ -314,6 +316,7 @@ function renderDetail(model, columns, span) {
     container.appendChild(el("h3", {}, [column.isScore ? column.board.title : column.label]));
     container.appendChild(renderEntryTable(model, column));
   }
+  container.className = "detail-inner";
   return el("tr", { className: "detail" }, [el("td", { colSpan: span }, [container])]);
 }
 
