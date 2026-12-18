@@ -7,7 +7,15 @@ import pytest
 
 import steb.cli.run as cli
 from steb.cli.score import describe_components
-from steb.scoring import collect_scores, get_board_path, load_boards, read_scores, score_models
+from steb.scoring import (
+    collect_scores,
+    get_board_path,
+    get_data_reference_path,
+    load_boards,
+    load_data_reference,
+    read_scores,
+    score_models,
+)
 
 BOARDS = load_boards(get_board_path("v1"))
 RETRIEVAL_ENTRIES = BOARDS["authorship_retrieval"].entries
@@ -127,3 +135,63 @@ def test_token_capped_runs_are_reported(monkeypatch, results_dir, tmp_path, caps
 @pytest.mark.parametrize("arguments", [["--model", "nobody"], ["--version", "v0"]])
 def test_errors(monkeypatch, results_dir, tmp_path, arguments):
     assert _main(monkeypatch, str(results_dir), "--output", str(tmp_path / "s.jsonl"), *arguments) == 1
+
+
+def _write_data(
+    root: Path,
+    model: str,
+    entry,
+    fingerprint: dict,
+) -> None:
+    """
+    Writes the data.json of one run.
+
+    Args:
+        root: The results folder.
+        model: The model folder name.
+        entry: The board entry of the run.
+        fingerprint: The content of ``data.json``.
+    """
+    folder = root / entry.dataset / model / entry.episode_config / entry.task
+    (folder / "data.json").write_text(json.dumps(fingerprint))
+
+
+def test_old_results_are_scored_but_unverified(monkeypatch, results_dir, tmp_path, capsys):
+    assert _main(monkeypatch, str(results_dir), "--output", str(tmp_path / "s.jsonl")) == 0
+
+    output = capsys.readouterr().out
+    assert "authorship_retrieval                 30.00  5/5" in output
+    assert f"Unverified runs ({len(RETRIEVAL_ENTRIES)}), scored, but their data could not be checked:" in output
+    assert "differ from the reference" not in output
+
+
+def test_run_on_other_data_is_reported_and_does_not_count(monkeypatch, results_dir, tmp_path, capsys):
+    reference = load_data_reference(get_data_reference_path("v1"))
+    for entry in RETRIEVAL_ENTRIES:
+        _write_data(results_dir, "my-model", entry, reference[entry.dataset, entry.task, entry.episode_config])
+    wrong = RETRIEVAL_ENTRIES[0]
+    expected = reference[wrong.dataset, wrong.task, wrong.episode_config]
+    found = {**expected, "n_texts": expected["n_texts"] - 10, "sha256": "0" * 64}
+    _write_data(results_dir, "my-model", wrong, found)
+
+    assert _main(monkeypatch, str(results_dir), "--output", str(tmp_path / "s.jsonl"), "--json") == 0
+    retrieval = json.loads(capsys.readouterr().out)["models"]["my-model"]["authorship_retrieval"]
+    assert retrieval["score"] is None and not retrieval["complete"]
+    assert retrieval["missing"] == [] and retrieval["unverified"] == []
+    assert retrieval["data_mismatched"] == [{
+        "dataset": wrong.dataset, "task": wrong.task, "episode_config": wrong.episode_config,
+        "expected": expected, "found": found,
+    }]
+
+    assert _main(monkeypatch, str(results_dir), "--output", str(tmp_path / "s.jsonl")) == 0
+    output = capsys.readouterr().out
+    assert "authorship_retrieval                  null  4/5" in output
+    assert "Runs whose data differ from the reference, which do not count (1):" in output
+    assert f"{wrong.dataset} {wrong.task} at {wrong.episode_config}: expected {expected['n_classes']} classes" in output
+    assert "Unverified runs" not in output
+
+
+def test_version_without_data_reference(monkeypatch, results_dir, tmp_path, capsys):
+    assert _main(monkeypatch, str(results_dir), "--version", "paper", "--output", str(tmp_path / "s.jsonl")) == 0
+
+    assert "this board version ships no data reference" in capsys.readouterr().out

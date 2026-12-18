@@ -6,7 +6,8 @@ so adding or removing another model never changes it.
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from .board import AGGREGATIONS, Board, BoardEntry
+from ..fingerprint import DATA_MISMATCH, VERIFIED, compare_fingerprints
+from .board import AGGREGATIONS, Board, BoardEntry, DataReference
 
 # Grouping levels whose means are reported next to the board score.
 REPORTED_LEVELS = {("task",), ("axis",), ("column",)}
@@ -30,6 +31,20 @@ class EpisodeMismatch:
 
 
 @dataclass(frozen=True)
+class DataMismatch:
+    """A run that does not count because it evaluated other data than the reference.
+
+    Attributes:
+        entry: The board entry.
+        expected: The fingerprint of the reference data.
+        found: The fingerprint of the run's data.
+    """
+    entry: BoardEntry
+    expected: Dict[str, Any]
+    found: Dict[str, Any]
+
+
+@dataclass(frozen=True)
 class BoardResult:
     """A model's result on one board.
 
@@ -41,16 +56,25 @@ class BoardResult:
         missing: The board entries that the model has no score for.
         mismatched: The board entries that the model ran with another episode
             configuration. They are not repeated in ``missing``.
+        data_mismatched: The board entries whose run evaluated other data than
+            the data reference. They do not count, and are not repeated in
+            ``missing``. Empty when scoring without a data reference.
+        unverified: The board entries that count, but whose data could not be
+            checked: the run has no ``data.json``, or the reference has no
+            fingerprint for it. Empty when scoring without a data reference.
     """
     score: Optional[float]
     components: Dict[str, Optional[float]]
     missing: Tuple[BoardEntry, ...]
     mismatched: Tuple[EpisodeMismatch, ...]
+    data_mismatched: Tuple[DataMismatch, ...] = ()
+    unverified: Tuple[BoardEntry, ...] = ()
 
 
 def score_models(
     records: Iterable[Dict[str, Any]],
     boards: Dict[str, Board],
+    data_reference: Optional[DataReference] = None,
 ) -> Dict[str, Dict[str, BoardResult]]:
     """
     Scores every model found in the records on every board.
@@ -58,12 +82,16 @@ def score_models(
     Args:
         records: Score records from ``collect_scores`` or ``read_scores``.
         boards: Board definitions from ``load_boards``.
+        data_reference: From ``load_data_reference``. With it, a run whose data
+            fingerprint differs from the reference does not count, and runs
+            that cannot be checked are listed as unverified. Without it, the
+            data is not checked.
 
     Returns:
         A dict mapping model name to a dict mapping board id to its result.
     """
     return {
-        model: {board_id: _score_board(runs, board) for board_id, board in boards.items()}
+        model: {board_id: _score_board(runs, board, data_reference) for board_id, board in boards.items()}
         for model, runs in _index_by_model(records).items()
     }
 
@@ -115,6 +143,7 @@ def _index_by_model(
 def _score_board(
     runs: ModelRuns,
     board: Board,
+    data_reference: Optional[DataReference] = None,
 ) -> BoardResult:
     """
     Scores one model on one board.
@@ -122,22 +151,38 @@ def _score_board(
     Args:
         runs: The model's runs.
         board: The board definition.
+        data_reference: The data reference, or None to not check the data.
 
     Returns:
         The model's result on the board.
     """
+    data_mismatched = tuple(
+        mismatch for e in board.entries
+        if (mismatch := _get_data_mismatch(runs, e, data_reference)) is not None
+    )
+    rejected = {(m.entry.dataset, m.entry.task) for m in data_mismatched}
+    counted = {key: run for key, run in runs.items() if key not in rejected}
+
     components: Dict[str, Optional[float]] = {}
-    score = _nested_mean(runs, board.entries, AGGREGATIONS[board.aggregation], components)
+    score = _nested_mean(counted, board.entries, AGGREGATIONS[board.aggregation], components)
     return BoardResult(
         score=score,
         components=components,
         missing=tuple(
             e for e in board.entries
-            if _get_value(runs, e) is None and _get_mismatch(runs, e) is None
+            if _get_value(counted, e) is None
+            and _get_mismatch(runs, e) is None
+            and (e.dataset, e.task) not in rejected
         ),
         mismatched=tuple(
             mismatch for e in board.entries
             if (mismatch := _get_mismatch(runs, e)) is not None
+        ),
+        data_mismatched=data_mismatched,
+        unverified=() if data_reference is None else tuple(
+            e for e in board.entries
+            if _get_value(counted, e) is not None
+            and _check_data(runs[e.dataset, e.task], e, data_reference) != VERIFIED
         ),
     )
 
@@ -202,6 +247,55 @@ def _get_mismatch(
         expected=entry.episode_config,
         found=run["episode_config"],
     )
+
+
+def _get_data_mismatch(
+    runs: ModelRuns,
+    entry: BoardEntry,
+    data_reference: Optional[DataReference],
+) -> Optional[DataMismatch]:
+    """
+    Checks whether a model's run of an entry evaluated other data than the reference.
+
+    Args:
+        runs: The model's runs.
+        entry: The entry to look up.
+        data_reference: The data reference, or None to not check the data.
+
+    Returns:
+        The mismatch, or None if the run is absent, has another episode
+        configuration, or its data agree with the reference or cannot be checked.
+    """
+    run = runs.get((entry.dataset, entry.task))
+    if data_reference is None or run is None or run["episode_config"] != entry.episode_config:
+        return None
+    if _check_data(run, entry, data_reference) != DATA_MISMATCH:
+        return None
+    return DataMismatch(
+        entry=entry,
+        expected=data_reference[entry.dataset, entry.task, entry.episode_config],
+        found=run["data"],
+    )
+
+
+def _check_data(
+    run: Dict[str, Any],
+    entry: BoardEntry,
+    data_reference: DataReference,
+) -> str:
+    """
+    Compares the data fingerprint of a run with the reference of its entry.
+
+    Args:
+        run: The model's run of the entry, at the entry's episode configuration.
+        entry: The entry.
+        data_reference: The data reference.
+
+    Returns:
+        A result of ``steb.fingerprint.compare_fingerprints``.
+    """
+    expected = data_reference.get((entry.dataset, entry.task, entry.episode_config))
+    return compare_fingerprints(expected, run.get("data"))
 
 
 def _get_value(

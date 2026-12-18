@@ -108,7 +108,16 @@ It writes the tidy scores to `scores.jsonl` (change with `--output`) and prints,
 - your score, or `null` if the board is incomplete;
 - the task means (and for the definitional board, the axis and column means);
 - which boards you are complete on;
-- the runs that are missing, and the runs made at another episode configuration, which do not count.
+- the runs that are missing, and the runs made at another episode configuration, which do not count;
+- the runs whose data differ from the reference data, which do not count either;
+- the runs whose data could not be checked ("unverified"), which are scored.
+
+Every run writes a `data.json` next to its `metrics.json`.
+It holds a fingerprint of the data the run evaluated: the number of classes and texts, and a SHA-256 of the texts and their labels.
+STEB ships the fingerprint that each scored run must have, in `steb/scoring/boards/v1_data.json`.
+A run whose fingerprint differs evaluated other data, usually because a download is incomplete or the processed-data cache is stale, so it does not count.
+A run without `data.json`, e.g. one made before STEB wrote it, is still scored, but listed as unverified.
+The two `hate_speech` runs are always unverified, because the texts they evaluate depend on the order in which your file system lists a folder.
 
 | Option | Description |
 |---|---|
@@ -149,6 +158,7 @@ The model folder name is the last part of the model id, e.g. `LUAR-MUD` for `rri
 
     It checks the entry and your results, and lists the `v1` boards that your results do not complete.
     Incomplete boards are warnings; `--strict` makes them errors.
+    Runs whose data differ from the reference are always errors, and unverified runs are a warning.
 
 !!! note "TODO: required boards"
     Which boards a submission must complete is not decided yet.
@@ -162,6 +172,18 @@ Such a model gets different scores depending on the batch size.
 **`steb score` lists runs "at another episode configuration".**
 They were run with other settings than the boards expect, e.g. with the `benchmark` preset on a dataset whose download is incomplete, or with `-e`/`--n-episodes-per-class`.
 Run them again with `--preset shared-task`.
+
+**`steb score` lists runs "whose data differ from the reference".**
+The run evaluated other texts or classes than the boards expect, and the line shows how many were expected and found.
+Download that dataset again (`./download_datasets.sh`), then run it again without the processed-data cache:
+
+```bash
+steb "<org/your-model>" --preset shared-task --dataset <name> --force-reload --force-rerun --output-folder my_results
+```
+
+**`steb score` lists "unverified" runs.**
+They have no `data.json`, because they were made before STEB recorded the evaluated data.
+Run them again with `--force-rerun` to check them.
 
 **`steb check` refuses my model because it needs remote code.**
 See [Model Loading](usage/cli.md#model-loading) for what counts as remote code, and the remote code TODO above.

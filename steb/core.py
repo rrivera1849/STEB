@@ -13,6 +13,7 @@ from transformers.models.auto.modeling_auto import (
 )
 
 from .dataset_loader import DatasetLoader
+from .fingerprint import DATA_FILE, fingerprint_dataset
 from .models import get_model_registry
 from .models.lisa_model import is_lisa_model
 from .models.loading import apply_remote_code_approval, describe_sentence_transformer_config, hub_kwargs
@@ -611,6 +612,47 @@ def _iter_task_configs(
                 yield (dataset_name, current_task_name, task_config, episode_size, resolved_n_episodes)
 
 
+def make_dataset_loader(
+    dataset_name: str,
+    task_name: str,
+    task_config: Dict[str, Any],
+    episode_size: int,
+    n_episodes_per_class: Union[int, str],
+    force_reload: bool = False,
+    seed: int = 42,
+    include_metadata: bool = False,
+) -> DatasetLoader:
+    """
+    Builds the loader of one run, as ``evaluate`` does.
+
+    ``scripts/build_data_reference.py`` uses it too, so that the shipped data
+    fingerprints are computed from the same data that runs evaluate.
+
+    Args:
+        dataset_name: The dataset name.
+        task_name: The task name.
+        task_config: The task's entry in the dataset's config.json.
+        episode_size: The episode size.
+        n_episodes_per_class: The number of episodes per class, or "auto".
+        force_reload: Whether to ignore the processed-data cache.
+        seed: The seed, which is part of the cache key.
+        include_metadata: Whether ``load`` also returns per-record metadata.
+
+    Returns:
+        The loader. Only a task with its own record_handler is passed to it,
+        so that tasks without one share the cached dataset.
+    """
+    return DatasetLoader(
+        dataset_name=dataset_name,
+        episode_size=episode_size,
+        n_episodes_per_class=n_episodes_per_class,
+        force_reload=force_reload,
+        seed=seed,
+        task_name=task_name if "record_handler" in task_config else None,
+        include_metadata=include_metadata,
+    )
+
+
 def preview(
     datasets: List[str],
     task_name: Optional[str] = None,
@@ -739,7 +781,9 @@ def evaluate(
     Individual dataset/task failures are caught and logged rather than
     crashing the entire run. A summary of successes and failures is
     printed at the end, and a JSON log is written to
-    ``{output_folder}/logs/``.
+    ``{output_folder}/logs/``. Next to each ``metrics.json``, ``data.json``
+    holds the fingerprint of the data the run evaluated (see
+    :mod:`steb.fingerprint`).
 
     Args:
         model: The model to evaluate.
@@ -939,19 +983,21 @@ def evaluate(
 
         try:
             if "record_handler" in task_config:
-                task_loader = DatasetLoader(
-                    dataset_name=dataset_name,
-                    episode_size=episode_size,
-                    n_episodes_per_class=resolved_n_episodes,
+                task_loader = make_dataset_loader(
+                    dataset_name,
+                    current_task_name,
+                    task_config,
+                    episode_size,
+                    resolved_n_episodes,
                     force_reload=force_reload,
                     seed=seed,
-                    task_name=current_task_name,
                     include_metadata=needs_metadata,
                 )
                 loaded = safe_load(task_loader, dataset_name, episode_size, current_task_name)
                 if loaded is None:
                     continue
                 task_dataset, metadata_by_label = loaded if needs_metadata else (loaded, None)
+                evaluated_data = task_dataset
                 actual_n_episodes = task_loader.n_episodes_per_class
                 features = extract_features(
                     task_dataset, episode_size, actual_n_episodes, batch_size,
@@ -961,10 +1007,12 @@ def evaluate(
                     features if needs_metadata else (*features, None)
                 )
             else:
-                dset_loader = DatasetLoader(
-                    dataset_name=dataset_name,
-                    episode_size=episode_size,
-                    n_episodes_per_class=resolved_n_episodes,
+                dset_loader = make_dataset_loader(
+                    dataset_name,
+                    current_task_name,
+                    task_config,
+                    episode_size,
+                    resolved_n_episodes,
                     force_reload=force_reload,
                     seed=seed,
                     include_metadata=needs_metadata,
@@ -973,6 +1021,7 @@ def evaluate(
                 if loaded is None:
                     continue
                 dataset, metadata_by_label = loaded if needs_metadata else (loaded, None)
+                evaluated_data = dataset
                 actual_n_episodes = dset_loader.n_episodes_per_class
                 # needs_metadata is part of the cache key so a later task on
                 # the same (dataset, episode_size, n_episodes) that *does*
@@ -1058,6 +1107,9 @@ def evaluate(
                 )
 
             os.makedirs(scores_path, exist_ok=True)
+            # Written before metrics.json, so that every new metrics file has one.
+            with open(os.path.join(scores_path, DATA_FILE), "w") as ouf:
+                json.dump(fingerprint_dataset(evaluated_data), ouf, indent=2)
             with open(metrics_path, "w+") as ouf:
                 ouf.write(json.dumps(metrics))
 
