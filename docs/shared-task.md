@@ -174,6 +174,11 @@ Retrieval on `amazon` and `fanfiction` can need more than a 40 GB GPU at the def
 Run the same command again with `--batch-size 8`; finished runs are skipped.
 A model that passes `steb check` should get the same scores at any batch size.
 
+**My rerun of a leaderboard model gives slightly different probing scores.**
+The stored v1 results were made before every run started from the same seed, so their probing scores depend on which runs came before them.
+A fresh run can differ by up to 0.07 on one probing feature; for LUAR-MUD the operational score is 49.27 against 49.31 on the board.
+Other tasks are not affected.
+
 **`steb score` lists runs "at another episode configuration".**
 They were run with other settings than the boards expect, e.g. with the `benchmark` preset on a dataset whose download is incomplete, or with `-e`/`--n-episodes-per-class`.
 Run them again with `--preset shared-task`.
