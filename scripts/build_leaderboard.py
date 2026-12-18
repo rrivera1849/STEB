@@ -273,6 +273,15 @@ def build_from_scores(
         name: str,
         sort_column: str,
     ) -> str:
+        """Renders one of the tables as Markdown.
+
+        Args:
+            name: The table name in ``tables``.
+            sort_column: The column to sort by.
+
+        Returns:
+            The Markdown table with its caption.
+        """
         return _render_table(
             tables[name],
             sort_column,
@@ -332,6 +341,14 @@ def payload_to_tables(
     def name_task_column(
         column: Dict[str, Any],
     ) -> str:
+        """Names a task column after its task and metric, as in ``scores.xlsx``.
+
+        Args:
+            column: A column of the payload.
+
+        Returns:
+            The column name, e.g. ``"clustering (v_measure)"``.
+        """
         return f"{column['name']} ({', '.join(column['metrics'])})"
 
     return {

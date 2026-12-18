@@ -318,6 +318,15 @@ def _build_board(
     def get_order(
         model: str,
     ) -> Tuple[bool, float, str]:
+        """
+        Returns a sort key that puts the best score first and null scores last.
+
+        Args:
+            model: The model name.
+
+        Returns:
+            Whether the score is null, the negated score, and the model name.
+        """
         score = results[model].score
         return (score is None, -(score or 0.0), model)
 
@@ -448,6 +457,16 @@ def _get_entry_values(
         model: str,
         key: EntryKey,
     ) -> Optional[float]:
+        """
+        Looks up one model's value on one entry.
+
+        Args:
+            model: The model name.
+            key: The entry key.
+
+        Returns:
+            The value times 100, or None.
+        """
         dataset, task, metric, episode_config = key
         run = runs.get((model, dataset, task))
         if run is None or run["episode_config"] != episode_config or metric not in run["metrics"]:

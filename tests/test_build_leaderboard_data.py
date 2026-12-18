@@ -4,6 +4,7 @@ import random
 import re
 import sys
 from pathlib import Path
+from typing import Any, Collection, Dict, List, Optional, Sequence, Tuple
 
 import pytest
 
@@ -30,12 +31,23 @@ BOARDS = {
 
 
 def make_records(
-    model,
-    values,
-    skip=(),
-    episode_configs=None,
-):
-    """Builds one model's records, one per entry, from values aligned with ENTRIES."""
+    model: str,
+    values: Sequence[float],
+    skip: Collection[int] = (),
+    episode_configs: Optional[Dict[int, str]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Builds one model's records, one per entry of ENTRIES.
+
+    Args:
+        model: The model name.
+        values: The metric values, aligned with ENTRIES.
+        skip: Positions of entries to leave without a record.
+        episode_configs: Maps a position to another episode configuration.
+
+    Returns:
+        The score records.
+    """
     episode_configs = episode_configs or {}
     return [
         {
@@ -51,7 +63,8 @@ def make_records(
 
 
 @pytest.fixture
-def records():
+def records() -> List[Dict[str, Any]]:
+    """Two tied models, a lower one, an incomplete one and a mismatched one."""
     return [
         *make_records("tied-a", [0.5, 0.7, 0.2, 0.9]),
         *make_records("tied-b", [0.5, 0.7, 0.2, 0.9]),
@@ -61,11 +74,37 @@ def records():
     ]
 
 
-def get_payload(records, boards=BOARDS):
+def get_payload(
+    records: List[Dict[str, Any]],
+    boards: Dict[str, Board] = BOARDS,
+) -> Dict[str, Any]:
+    """
+    Builds a payload without model information.
+
+    Args:
+        records: The score records.
+        boards: The boards to score on.
+
+    Returns:
+        The payload.
+    """
     return build_payload(records, boards, version="test", model_info={}, frozen_date="2026-12-18")
 
 
-def get_results(payload, board_id):
+def get_results(
+    payload: Dict[str, Any],
+    board_id: str,
+) -> Dict[str, Dict[str, Any]]:
+    """
+    Indexes one board's results by model.
+
+    Args:
+        payload: The payload.
+        board_id: The board.
+
+    Returns:
+        A dict mapping model name to its result.
+    """
     board = next(b for b in payload["boards"] if b["id"] == board_id)
     return {result["model"]: result for result in board["results"]}
 
@@ -196,10 +235,19 @@ def test_page_reads_the_builder_output():
 
 
 def make_shipped_records(
-    version,
-    models,
-):
-    """Builds records with random values for every entry of a shipped board version."""
+    version: str,
+    models: Sequence[str],
+) -> Tuple[List[Dict[str, Any]], Dict[str, Board]]:
+    """
+    Builds records with random values for every entry of a shipped board version.
+
+    Args:
+        version: The board version.
+        models: The model names.
+
+    Returns:
+        The records and the boards.
+    """
     rng = random.Random(0)
     boards = load_boards(get_board_path(version))
     entries = {(e.dataset, e.task): e for board in boards.values() for e in board.entries}
