@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>STEB Leaderboard</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="steb_logo.png" alt="STEB logo" />
+    <div>
+      <h1>STEB Leaderboard</h1>
+      <p>Style Text Embedding Benchmark &mdash; model rankings across style-representation tasks</p>
+    </div>
+  </header>
+
+  <div class="meta">
+    <span id="data-summary">Loading&hellip;</span>
+    <span>&middot;</span>
+    <a href="https://github.com/rrivera1849/STEB" target="_blank" rel="noopener">GitHub</a>
+    <span>&middot;</span>
+    <a href="https://rrivera1849.github.io/STEB/leaderboard/" target="_blank" rel="noopener">Full leaderboard (GitHub Pages)</a>
+  </div>
+
+  <div class="versions">
+    <span>Version</span>
+    <div class="segmented" id="versions">
+      <button data-version="v1">v1</button>
+      <button data-version="paper">paper</button>
+    </div>
+    <span id="version-note"></span>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab" data-tab="operational">Operational</button>
+    <button class="tab" data-tab="attributes">Style attributes</button>
+    <button class="tab" data-tab="multilingual">Multilingual</button>
+    <button class="tab" data-tab="applications">Applications</button>
+    <button class="tab" data-tab="shared">Shared task</button>
+  </div>
+
+  <div id="board-view">
+    <div class="controls">
+      <input id="search" type="text" placeholder="Filter models&hellip;" />
+      <select id="category"><option value="">All categories</option></select>
+      <span class="hint">Click a column header to sort, and a model to see its per-dataset scores. Gold = best, silver = second best. &mdash; = the model has not run the whole board.</span>
+    </div>
+    <p class="note" id="tab-note"></p>
+    <div class="table-scroll">
+      <table id="table">
+        <thead><tr id="table-head"></tr></thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+    <details class="columns-info">
+      <summary>Columns, metrics and datasets</summary>
+      <dl id="columns-info"></dl>
+    </details>
+  </div>
+
+  <div id="shared-view" hidden>
+    <div class="notice">
+      <h2>Submissions open</h2>
+      <p>The STEB shared task has no entries yet. Team entries will appear here by track once they are submitted.</p>
+      <p>See the <a href="https://github.com/rrivera1849/STEB#submitting-your-model" target="_blank" rel="noopener">README</a> for how to run STEB and submit a model.</p>
+    </div>
+  </div>
+
+  <footer>
+    Scores are computed by <code>steb.scoring</code> from the tidy scores file and the frozen board definitions of each version,
+    and written by <code>scripts/build_leaderboard_data.py</code>. Scores are times 100 and rounded only for display.
+    Ranks use the unrounded scores, and tied scores share a rank.
+    See the <a href="https://github.com/rrivera1849/STEB#submitting-your-model" target="_blank" rel="noopener">README</a>
+    for how to submit a new model.
+  </footer>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
