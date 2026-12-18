@@ -1,0 +1,165 @@
+# Shared Task Walkthrough
+
+This page takes you from a clean machine to a submission for the STEB shared task.
+You check your model, run exactly what is scored, score yourself locally, and then submit.
+
+!!! warning "Rules are not final"
+    The organizers have not settled the rules yet.
+    Every place below that depends on a rule is marked **TODO**.
+
+## 1. Install
+
+```bash
+git clone https://github.com/rrivera1849/STEB.git
+cd STEB
+python3 -m venv venv
+source venv/bin/activate
+pip install -e .
+```
+
+## 2. Download the data
+
+```bash
+./download_datasets.sh
+```
+
+Some files come from a private Hugging Face repository; see [Getting Started](getting-started.md#downloading-datasets) for the login step and for how failed downloads are retried.
+Hugging Face datasets are downloaded on first use.
+
+## 3. Check your model
+
+```bash
+steb check "<org/your-model>" --revision <commit>
+```
+
+`steb check` loads the model exactly as the shared task will, embeds a few texts, and prints a `PASS` or `FAIL` line per check.
+It exits with a non-zero status if any check fails.
+It takes seconds for a small model on a CPU.
+
+| Check | What it verifies |
+|---|---|
+| `load` | The model loads. Models that need code from their own repository are refused, unless the STEB maintainers approved that code |
+| `outputs` | One embedding per text, all finite, not all zeros, and not the same for every text |
+| `deterministic` | The same call twice gives the same embeddings |
+| `batch_size` | A text gets the same embedding alone as in a batch |
+| `batch_content` | A text gets the same embedding whatever the other texts in its batch are |
+| `dataset` | Only with `--dataset <name>`: every task of that dataset runs, at its shared-task episode configuration |
+
+Before the checks, it prints how the model was loaded: the model type and loader, pooling, embedding dimension, maximum length, dtype, the resolved commit, and whether an approval was used.
+If this is not what you intended, change `--model-type` (see [Model Loading](usage/cli.md#model-loading)).
+
+`steb check` accepts the loading options of the run commands (`--model-type`, `--revision`, `--truncate`, `--max-tokens`, `--[no-]trust-remote-code`).
+Unlike them, it turns remote code **off** by default, because the shared task evaluates models that way.
+The models listed in `steb/models/approved_remote_code.json` (currently `rrivera1849/LUAR-MUD` and `rrivera1849/LUAR-CRUD`) still run their reviewed code at their approved commit.
+
+!!! note "TODO: remote code policy"
+    Whether submissions may rely on remote code, and how to request an approval, is not decided yet.
+
+Useful options:
+
+```bash
+steb check "<org/your-model>" --dataset eWAVE      # also run one small dataset
+steb check "<org/your-model>" --debug              # print every embedding difference
+steb check "<org/your-model>" --tolerance 1e-2     # relative difference allowed (default 1e-3, 5e-2 in float16 or bfloat16)
+```
+
+## 4. Run the shared task
+
+```bash
+steb "<org/your-model>" --preset shared-task --revision <commit> --no-trust-remote-code \
+    --output-folder my_results --progress-bar
+```
+
+Pass the same loading options as in step 3, so that you run the model you checked.
+
+The `shared-task` preset runs every (dataset, task) pair that the `v1` boards score, once, at the episode configuration the boards expect, and nothing else.
+It is read from the board file, so it always matches the boards.
+The `benchmark` preset runs more: episode sizes 2 and 3, and datasets that are not scored.
+
+!!! note "TODO: run limits"
+    Limits on compute, maximum length (`--truncate`, `--max-tokens`) and training data are not decided yet.
+    Runs made with `--truncate` or `--max-tokens` are written to `tokens_<N>` subfolders, which are not scored.
+
+To try the preset first on a few datasets:
+
+```bash
+# One dataset per task, with every planned run printed
+steb "<org/your-model>" --preset shared-task --debug --output-folder my_results
+
+# Only some datasets, with the preset's settings
+steb "<org/your-model>" --preset shared-task --dataset eWAVE sms_spam --output-folder my_results
+```
+
+At the end, the run reports how many planned runs have results at their episode configuration.
+Existing results are kept; use `--force-rerun` after changing the loading options.
+
+## 5. Score yourself
+
+```bash
+steb score my_results --model your-model
+```
+
+`steb score` reads your results folder and the board file shipped with STEB.
+It needs no other model and no results archive, and other models never change your score.
+It writes the tidy scores to `scores.jsonl` (change with `--output`) and prints, for every board:
+
+- your score, or `null` if the board is incomplete;
+- the task means (and for the definitional board, the axis and column means);
+- which boards you are complete on;
+- the runs that are missing, and the runs made at another episode configuration, which do not count.
+
+| Option | Description |
+|---|---|
+| `--version` | Board version: `v1` (default, the shared task) or `paper` (the published benchmark) |
+| `--model` | Model folder names (or Hub ids) to score. Default: every model in the folders |
+| `--output` | The tidy scores file to write (default `scores.jsonl`) |
+| `--json` | Print the report as JSON |
+
+Several results folders can be given; when they hold the same run, the first wins.
+The model folder name is the last part of the model id, e.g. `LUAR-MUD` for `rrivera1849/LUAR-MUD`.
+
+## 6. Submit
+
+!!! note "TODO: submission form and deadlines"
+    The submission form (team, track, application, model ID, revision, model type, training data, contact) and the deadlines are not decided yet.
+    Until then, submissions use the pull-request flow below.
+
+1. Copy your results into `submitted_results/`, keeping the layout `<dataset>/<short_name>/<episode_config>/<task>/metrics.json`:
+
+    ```bash
+    rsync -a --prune-empty-dirs --include='*/' --include='*/your-model/**' --exclude='*' my_results/ submitted_results/
+    ```
+
+2. Append an entry to `SUBMISSIONS.yaml`, and add the model to `scripts/models_all.txt`:
+
+    ```yaml
+    - short_name: your-model
+      hf_id: <org/your-model>
+      run_command: steb "<org/your-model>" --preset shared-task --revision <commit> --no-trust-remote-code
+      contributor: <your-github-handle>
+    ```
+
+3. Validate, then open a pull request:
+
+    ```bash
+    python scripts/validate_submission.py
+    ```
+
+    It checks the entry and your results, and lists the `v1` boards that your results do not complete.
+    Incomplete boards are warnings; `--strict` makes them errors.
+
+!!! note "TODO: required boards"
+    Which boards a submission must complete is not decided yet.
+
+## FAQ
+
+**My model fails `batch_size` or `batch_content`.**
+Its embedding of a text depends on the rest of the batch, usually because of padding: for example, last-token pooling that assumes right padding on a left-padded tokenizer.
+Such a model gets different scores depending on the batch size.
+
+**`steb score` lists runs "at another episode configuration".**
+They were run with other settings than the boards expect, e.g. with the `benchmark` preset on a dataset whose download is incomplete, or with `-e`/`--n-episodes-per-class`.
+Run them again with `--preset shared-task`.
+
+**`steb check` refuses my model because it needs remote code.**
+See [Model Loading](usage/cli.md#model-loading) for what counts as remote code, and the remote code TODO above.

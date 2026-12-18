@@ -5,11 +5,17 @@ Checks the contents of ``SUBMISSIONS.yaml``, ``submitted_results/``, and
 contributor is most likely to make. Designed to run both locally
 (before opening a PR) and in CI on every PR that touches those paths.
 
+It also checks each submitted model's results for completeness against the
+shared-task boards (``steb/scoring/boards/v1.yaml``). The board file is read
+with PyYAML alone, so the script needs nothing but PyYAML.
+
 Exit code 0 = clean. Non-zero = at least one failure.
 """
 from __future__ import annotations
 
+import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple
@@ -23,6 +29,10 @@ _SUBMISSIONS_YAML = _REPO_ROOT / "SUBMISSIONS.yaml"
 _SUBMITTED_RESULTS_DIR = _REPO_ROOT / "submitted_results"
 _MODELS_FILE = _REPO_ROOT / "scripts" / "models_all.txt"
 _LEADERBOARD_MD = _REPO_ROOT / "docs" / "leaderboard.md"
+_BOARDS_FILE = _REPO_ROOT / "steb" / "scoring" / "boards" / "v1.yaml"
+
+# Maps board id -> (missing runs, runs at another episode configuration)
+Completeness = Dict[str, Tuple[List[str], List[str]]]
 
 
 def load_submissions() -> List[Dict[str, Any]]:
@@ -172,8 +182,114 @@ def check_results_json_valid(errors: List[str]) -> None:
             )
 
 
-def validate() -> int:
+def load_board_entries(path: Path = _BOARDS_FILE) -> Dict[str, List[Dict[str, Any]]]:
+    """Read the entries of every board in a board file, without importing STEB.
+
+    Args:
+        path: The board file.
+
+    Returns:
+        A dict mapping board id to its entries, each a dict with at least
+        ``dataset``, ``task``, ``metric`` and ``episode_config``.
+    """
+    with open(path, encoding="utf-8") as f:
+        boards = yaml.safe_load(f)["boards"]
+    return {board["id"]: board["entries"] for board in boards}
+
+
+def check_results_complete(
+    short_name: str,
+    boards: Dict[str, List[Dict[str, Any]]],
+    results_dir: Path = _SUBMITTED_RESULTS_DIR,
+) -> Completeness:
+    """Find the board entries that a submitted model has no valid result for.
+
+    A result counts if ``<dataset>/<short_name>/<episode_config>/<task>/metrics.json``
+    holds the entry's metric as a number between 0 and 1. A run of the same
+    dataset and task at another episode configuration does not count, and is
+    reported separately, as ``steb score`` does.
+
+    Args:
+        short_name: The model folder name.
+        boards: From ``load_board_entries``.
+        results_dir: The results folder.
+
+    Returns:
+        For every board, the missing and the mismatched runs, as
+        ``<dataset> <task> <episode_config>`` strings.
+    """
+    completeness: Completeness = {}
+    for board_id, entries in boards.items():
+        missing, mismatched = [], []
+        for entry in entries:
+            model_dir = results_dir / entry["dataset"] / short_name
+            run = f"{entry['dataset']} {entry['task']} {entry['episode_config']}"
+            if _has_valid_metric(model_dir / entry["episode_config"] / entry["task"] / "metrics.json", entry["metric"]):
+                continue
+            others = sorted(p.parents[1].name for p in model_dir.glob(f"*/{entry['task']}/metrics.json"))
+            if others and entry["episode_config"] not in others:
+                mismatched.append(f"{run} (found {', '.join(others)})")
+            else:
+                missing.append(run)
+        completeness[board_id] = (missing, mismatched)
+    return completeness
+
+
+def _has_valid_metric(metrics_file: Path, metric: str) -> bool:
+    """Check that a metrics file holds a metric as a finite number between 0 and 1.
+
+    Args:
+        metrics_file: The ``metrics.json`` file.
+        metric: The metric name.
+
+    Returns:
+        True if the metric can be scored.
+    """
+    try:
+        value = json.loads(metrics_file.read_text(encoding="utf-8")).get(metric)
+    except (OSError, ValueError, AttributeError):
+        return False
+    is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    return is_number and math.isfinite(value) and 0 <= value <= 1
+
+
+def describe_completeness(short_name: str, completeness: Completeness) -> List[str]:
+    """Describe which boards a submitted model is complete on.
+
+    Args:
+        short_name: The model folder name.
+        completeness: From ``check_results_complete``.
+
+    Returns:
+        One message per incomplete board and a summary, or nothing if
+        every board is complete.
+    """
+    incomplete = {board_id: runs for board_id, runs in completeness.items() if runs[0] or runs[1]}
+    if not incomplete:
+        return []
+    messages = []
+    for board_id, (missing, mismatched) in incomplete.items():
+        shown = (missing + mismatched)[:5]
+        more = len(missing) + len(mismatched) - len(shown)
+        messages.append(
+            f"Entry '{short_name}': incomplete on board '{board_id}' ({len(missing)} missing, "
+            f"{len(mismatched)} at another episode configuration): {'; '.join(shown)}"
+            + (f"; and {more} more" if more else "")
+        )
+    messages.append(
+        f"Entry '{short_name}': complete on {len(completeness) - len(incomplete)} of {len(completeness)} "
+        f"boards. Run `steb score submitted_results --model {short_name}` for the details, and "
+        f"`steb <model> --preset shared-task` to fill them in."
+    )
+    return messages
+
+
+def validate(strict: bool = False) -> int:
     """Run all submission checks and print a summary.
+
+    Args:
+        strict: Whether a model that is incomplete on a shared-task board
+            fails the validation. Otherwise it only gets warnings.
 
     Returns:
         0 if every check passed, 1 otherwise.
@@ -190,6 +306,7 @@ def validate() -> int:
     short_names_on_disk = collect_short_names_in_results()
     models_in_file = collect_models_in_models_file()
     models_in_leaderboard = collect_models_in_leaderboard()
+    boards = load_board_entries()
 
     declared_short_names: Set[str] = set()
     for idx, entry in enumerate(entries):
@@ -219,6 +336,12 @@ def validate() -> int:
                 f"the model so it's picked up by the default --models-file."
             )
 
+        if short_name in short_names_on_disk:
+            # TODO: the organizers have not settled which boards a shared-task
+            # submission must complete, so incompleteness only warns unless --strict.
+            messages = describe_completeness(short_name, check_results_complete(short_name, boards))
+            (errors if strict else warnings).extend(messages)
+
     # Orphans on disk: submitted_results entries with no SUBMISSIONS.yaml row.
     for orphan in sorted(short_names_on_disk - declared_short_names):
         warnings.append(
@@ -246,4 +369,10 @@ def validate() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(validate())
+    parser = argparse.ArgumentParser(description="Validate STEB community submissions.")
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Fail when a submitted model is incomplete on a shared-task board, instead of warning.",
+    )
+    sys.exit(validate(strict=parser.parse_args().strict))

@@ -6,14 +6,16 @@ import sys
 from termcolor import colored
 
 from steb import evaluate, preview, get_all_datasets, get_model, get_supported_datasets
+from steb.cli.check import create_check_parser, run_check_command
+from steb.cli.score import create_score_parser, get_model_folder_name, run_score_command
 from steb.core import MODEL_TYPES
 from steb.models.loading import RemoteCodeError
-from steb.presets import PRESETS, resolve_preset
+from steb.presets import PRESETS, filter_preset_datasets, resolve_preset
 from steb.utils import RESULTS_DIR
 from steb.validation import validate_all_configs
 
 DEFAULT_PRESET = "benchmark"
-UTILITY_SUBCOMMANDS = {"validate", "new-dataset", "preview"}
+UTILITY_SUBCOMMANDS = {"validate", "new-dataset", "preview", "check", "score"}
 TASK_SUBCOMMANDS = {
     "all",
     "clustering",
@@ -302,7 +304,92 @@ def create_preset_parser() -> argparse.ArgumentParser:
         help=f"Preset name. Available: {list(PRESETS.keys())}",
     )
     add_common_arguments(parser)
+    parser.add_argument(
+        "--dataset",
+        nargs="+",
+        default=None,
+        help="Only run these datasets of the preset, with the preset's settings.",
+    )
+    parser.add_argument(
+        "--debug",
+        default=False,
+        action="store_true",
+        help="Only run the first dataset of each task (or those given with --dataset), "
+        "print every planned run, and show progress bars.",
+    )
     return parser
+
+
+def select_preset_runs(
+    preset_config: dict,
+    datasets: list = None,
+    debug: bool = False,
+) -> dict:
+    """
+    Restricts a preset to some datasets, keeping their settings.
+
+    Args:
+        preset_config: A resolved preset.
+        datasets: The datasets to keep, or None for all of them.
+        debug: If True and no datasets are given, keep the first dataset of each task.
+
+    Returns:
+        The restricted preset.
+    """
+    if not datasets and debug:
+        first_by_task = {}
+        for item in preset_config["config"]["tasks"]:
+            first_by_task.setdefault(item["task"], item["datasets"][0])
+        datasets = list(first_by_task.values())
+    return filter_preset_datasets(preset_config, datasets) if datasets else preset_config
+
+
+def list_preset_runs(
+    preset_config: dict,
+) -> list:
+    """
+    Lists the (dataset, task, episode_config) runs of a preset.
+
+    Args:
+        preset_config: A resolved preset.
+
+    Returns:
+        The runs. The episode configuration is ``<episode_size>_<n>``, or
+        ``<episode_size>_auto`` when the number of episodes is resolved per dataset.
+    """
+    return [
+        (dataset, item["task"], f"{episode_size}_{item['n_episodes_per_class']}")
+        for item in preset_config["config"]["tasks"]
+        for episode_size in item["episode_sizes"]
+        for dataset in item["datasets"]
+    ]
+
+
+def report_written_runs(
+    runs: list,
+    output_folder: str,
+    model_folder: str,
+) -> None:
+    """
+    Prints which planned runs have a metrics file at their expected episode configuration.
+
+    Args:
+        runs: From ``list_preset_runs``.
+        output_folder: The results folder.
+        model_folder: The model's folder name.
+    """
+    pinned = [run for run in runs if not run[2].endswith("_auto")]
+    if not pinned:
+        return
+    absent = [
+        run for run in pinned
+        if not os.path.exists(os.path.join(output_folder, run[0], model_folder, run[2], run[1], "metrics.json"))
+    ]
+    color = "green" if not absent else "yellow"
+    print(colored(f"{len(pinned) - len(absent)} of {len(pinned)} planned runs have results at their episode configuration.", color))
+    for dataset, task, episode_config in absent:
+        print(colored(f"  no results: {dataset} {task} {episode_config}", "yellow"))
+    print(colored(f"Score them with: steb score {output_folder} --model {model_folder}", "cyan"))
 
 
 def main():
@@ -324,6 +411,12 @@ def main():
         run_preview()
         return
 
+    if len(sys.argv) >= 2 and sys.argv[1] == "check":
+        sys.exit(run_check_command(create_check_parser(add_common_arguments).parse_args()))
+
+    if len(sys.argv) >= 2 and sys.argv[1] == "score":
+        sys.exit(run_score_command(create_score_parser().parse_args()))
+
     # If the first positional is not a known subcommand (and not a flag),
     # treat it as a model name and default to the benchmark preset. This
     # makes `steb <MODEL_NAME>` equivalent to `steb <MODEL_NAME> --preset benchmark`.
@@ -343,16 +436,20 @@ def main():
         if not args.model_name_or_path:
             parser.error("the following arguments are required: model_name_or_path")
 
-        model = load_model(args)
-
         try:
-            preset_config = resolve_preset(args.preset)
+            preset_config = select_preset_runs(resolve_preset(args.preset), args.dataset, args.debug)
         except ValueError as e:
             parser.error(str(e))
 
+        model = load_model(args)
+
         task_configs = preset_config["config"]["tasks"]
+        runs = list_preset_runs(preset_config)
         print(colored(f"Running preset: {args.preset}", "cyan"))
-        print(colored("Found #{:02d} tasks in preset".format(len(task_configs)), "cyan"))
+        print(colored("Found #{:02d} tasks in preset, {} runs".format(len(task_configs), len(runs)), "cyan"))
+        if args.debug:
+            for dataset, task, episode_config in runs:
+                print(colored(f"\tplanned: {dataset} {task} {episode_config}", "blue"))
         for item in task_configs:
             task_name = item["task"]
             datasets = item["datasets"]
@@ -372,10 +469,12 @@ def main():
                 force_reload=args.force_reload,
                 force_rerun=args.force_rerun,
                 force_rerun_oa=args.force_rerun_oa,
-                progress_bar=args.progress_bar,
+                progress_bar=args.progress_bar or args.debug,
                 seed=args.seed,
                 run_name=args.preset,
             )
+        if not args.truncate and args.max_tokens is None:
+            report_written_runs(runs, args.output_folder, get_model_folder_name(args.model_name_or_path))
         return
 
     # Standard mode parser
