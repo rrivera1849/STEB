@@ -8,16 +8,19 @@ import json
 import os
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from termcolor import colored
 
+from steb.fingerprint import describe_fingerprint
 from steb.scoring import (
     Board,
     BoardResult,
     collect_scores,
     get_board_path,
+    get_data_reference_path,
     load_boards,
+    load_data_reference,
     score_models,
     write_scores,
 )
@@ -27,6 +30,9 @@ from steb.utils import RESULTS_DIR
 
 DEFAULT_VERSION = "v1"
 DEFAULT_OUTPUT = "scores.jsonl"
+
+# Unverified runs listed by name in the text report.
+UNVERIFIED_SHOWN = 5
 
 
 def run_score_command(
@@ -43,6 +49,8 @@ def run_score_command(
     """
     try:
         boards = load_boards(get_board_path(args.version))
+        # An empty reference still checks every run, and reports them all as unverified.
+        data_reference = load_data_reference(get_data_reference_path(args.version)) or {}
     except ValueError as error:
         print(colored(f"Error: {error}", "red"), file=sys.stderr)
         return 1
@@ -50,18 +58,18 @@ def run_score_command(
     models = [get_model_folder_name(model) for model in args.model] if args.model else None
     records = collect_scores(args.results_dirs, models=models, progress_bar=args.progress_bar, boards=boards)
     write_scores(records, args.output)
-    results = score_models(records, boards)
+    results = score_models(records, boards, data_reference=data_reference)
 
     found = sorted(results)
     lacking = sorted(set(models or []) - set(found))
-    report = build_report(results, boards, args.version)
+    report = build_report(results, boards, args.version, has_data_reference=bool(data_reference))
 
     if args.json:
         print(json.dumps(report, indent=2))
     else:
         print(colored(f"Wrote {len(records)} score records to {args.output}", "cyan"))
         for model in found:
-            print_model_report(model, report["models"][model], boards)
+            print_model_report(model, report["models"][model], boards, report["data_reference"])
 
     for warning in find_token_cap_runs(args.results_dirs, models or found):
         print(colored(warning, "yellow"), file=sys.stderr)
@@ -123,6 +131,7 @@ def build_report(
     results: Dict[str, Dict[str, BoardResult]],
     boards: Dict[str, Board],
     version: str,
+    has_data_reference: bool = False,
 ) -> Dict[str, Any]:
     """
     Turns board results into a JSON-serializable report.
@@ -131,13 +140,18 @@ def build_report(
         results: From ``score_models``.
         boards: The boards that were scored.
         version: The board version.
+        has_data_reference: Whether STEB ships a data reference for the version.
 
     Returns:
-        A dict with the version, and per model and board the score, whether
-        it is complete, its components, and its missing and mismatched entries.
+        A dict with the version, whether there is a data reference, and per
+        model and board the score, whether it is complete, its components, its
+        missing and mismatched entries, the entries whose data differ from the
+        reference (with the expected and found fingerprints), and the entries
+        whose data could not be checked.
     """
     return {
         "version": version,
+        "data_reference": has_data_reference,
         "models": {
             model: {
                 board_id: {
@@ -154,6 +168,20 @@ def build_report(
                     "mismatched": [
                         {"dataset": m.entry.dataset, "task": m.entry.task, "expected": m.expected, "found": m.found}
                         for m in result.mismatched
+                    ],
+                    "data_mismatched": [
+                        {
+                            "dataset": m.entry.dataset,
+                            "task": m.entry.task,
+                            "episode_config": m.entry.episode_config,
+                            "expected": m.expected,
+                            "found": m.found,
+                        }
+                        for m in result.data_mismatched
+                    ],
+                    "unverified": [
+                        {"dataset": e.dataset, "task": e.task, "episode_config": e.episode_config}
+                        for e in result.unverified
                     ],
                 }
                 for board_id, result in board_results.items()
@@ -173,15 +201,17 @@ def is_complete(
         result: The model's result on the board.
 
     Returns:
-        True if nothing is missing or mismatched.
+        True if nothing is missing, mismatched or evaluated on other data.
+        Unverified entries count.
     """
-    return not result.missing and not result.mismatched
+    return not result.missing and not result.mismatched and not result.data_mismatched
 
 
 def print_model_report(
     model: str,
     model_report: Dict[str, Dict[str, Any]],
     boards: Dict[str, Board],
+    has_data_reference: bool = True,
 ) -> None:
     """
     Prints a model's scores, their breakdown, and what is missing.
@@ -190,12 +220,14 @@ def print_model_report(
         model: The model folder name.
         model_report: The model's part of ``build_report``.
         boards: The boards that were scored.
+        has_data_reference: Whether STEB ships a data reference for the version.
     """
     print()
     print(colored(f"=== {model} ===", "cyan", attrs=["bold"]))
     print(f"{'Board':<34} {'Score':>7}  Entries")
     for board_id, board_report in model_report.items():
-        n_present = board_report["n_entries"] - len(board_report["missing"]) - len(board_report["mismatched"])
+        not_counted = ("missing", "mismatched", "data_mismatched")
+        n_present = board_report["n_entries"] - sum(len(board_report[key]) for key in not_counted)
         ranked = "" if board_report["ranked"] else "  (not ranked)"
         print(f"{board_id:<34} {format_score(board_report['score']):>7}  {n_present}/{board_report['n_entries']}{ranked}")
 
@@ -217,6 +249,7 @@ def print_model_report(
             print("\n".join(lines))
 
     print_missing(model_report)
+    print_data_checks(model_report, has_data_reference)
 
 
 def describe_components(
@@ -280,6 +313,49 @@ def print_missing(
             print(f"  {dataset} {task}: expected {expected}, found {found}")
     if missing or mismatched:
         print("Run them with: steb <model> --preset shared-task")
+
+
+def print_data_checks(
+    model_report: Dict[str, Dict[str, Any]],
+    has_data_reference: bool,
+) -> None:
+    """
+    Prints the runs whose data differ from the reference, and the runs that could not be checked, once each.
+
+    Args:
+        model_report: The model's part of ``build_report``.
+        has_data_reference: Whether STEB ships a data reference for the version.
+    """
+    data_mismatched: Dict[Tuple[str, str, str], Tuple[Dict[str, Any], Dict[str, Any]]] = {}
+    unverified: Set[Tuple[str, str, str]] = set()
+    for board_report in model_report.values():
+        for entry in board_report["data_mismatched"]:
+            data_mismatched[entry["dataset"], entry["task"], entry["episode_config"]] = (entry["expected"], entry["found"])
+        for entry in board_report["unverified"]:
+            unverified.add((entry["dataset"], entry["task"], entry["episode_config"]))
+
+    if data_mismatched:
+        print()
+        print(colored(f"Runs whose data differ from the reference, which do not count ({len(data_mismatched)}):", "red"))
+        for (dataset, task, episode_config), (expected, found) in sorted(data_mismatched.items()):
+            print(f"  {dataset} {task} at {episode_config}: expected {describe_fingerprint(expected)}, "
+                  f"found {describe_fingerprint(found)}")
+        print("Download these datasets again, then run them with: "
+              "steb <model> --preset shared-task --dataset <names> --force-reload --force-rerun")
+
+    if not unverified:
+        return
+    print()
+    if not has_data_reference:
+        print(colored(f"Unverified runs ({len(unverified)}): this board version ships no data reference, "
+                      f"so the data of no run is checked.", "yellow"))
+        return
+    shown = [" ".join(key[:2]) for key in sorted(unverified)][:UNVERIFIED_SHOWN]
+    more = len(unverified) - len(shown)
+    print(colored(f"Unverified runs ({len(unverified)}), scored, but their data could not be checked:", "yellow"))
+    print(f"  {', '.join(shown)}" + (f", and {more} more (see --json)" if more else ""))
+    print("Usually they have no data.json, because they were run before STEB recorded the evaluated data. "
+          "Run them again with --force-rerun to check them.")
 
 
 def find_token_cap_runs(

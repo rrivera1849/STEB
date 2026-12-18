@@ -12,6 +12,9 @@ def load_hate_speech_dataset(path: str):
 
     annotations = pd.read_csv(os.path.join(path, "annotations_metadata.csv"))
     test_dir = os.path.join(path, "sampled_test")
+    # TODO: sort this listing. Only 200 of the 239 texts of each class are kept, in listing
+    # order, so the evaluated texts differ between file systems. Sorting changes the scores,
+    # so it needs a new board version; until then the data of these runs is not verified.
     for fname in os.listdir(test_dir):
         with open(os.path.join(test_dir, fname), "r") as f:
             text = f.read()

@@ -2,7 +2,9 @@
 
 Each record is a dict with the keys ``model``, ``dataset``, ``task``,
 ``episode_config`` and ``metrics``. Metric values are the raw, unrounded
-values between 0 and 1. A missing run has no record.
+values between 0 and 1. A missing run has no record. A record also has the
+optional key ``data``, the fingerprint of the data the run evaluated (see
+``steb.fingerprint``), when the run wrote a ``data.json``.
 """
 import json
 import math
@@ -12,6 +14,7 @@ from typing import Any, Collection, Dict, Iterable, List, Optional, Sequence, Tu
 
 from tqdm import tqdm
 
+from ..fingerprint import DATA_FILE, FINGERPRINT_FIELDS, is_fingerprint
 from ..presets import get_benchmark_config
 from .board import Board
 
@@ -127,7 +130,8 @@ def read_scores(
 
     Raises:
         ValueError: If a line lacks a field, holds a metric that is not a
-            number between 0 and 1, or repeats an earlier run.
+            number between 0 and 1, holds a ``data`` field that is not a
+            fingerprint, or repeats an earlier run.
     """
     records = []
     seen = set()
@@ -144,6 +148,8 @@ def read_scores(
             invalid = [k for k, v in record["metrics"].items() if not _is_valid_score(v)]
             if invalid:
                 raise ValueError(f"{path}:{line_number}: metrics {invalid} are not between 0 and 1.")
+            if "data" in record and not is_fingerprint(record["data"]):
+                raise ValueError(f"{path}:{line_number}: 'data' is not a data fingerprint.")
 
             key = (record["model"], record["dataset"], record["task"])
             if key in seen:
@@ -244,13 +250,43 @@ def _read_run(
         return None
 
     kept = [primary_metric, *EXTRA_TASK_METRICS.get(task, [])]
-    return {
+    record = {
         "model": model_dir.name,
         "dataset": dataset,
         "task": task,
         "episode_config": folder.name,
         "metrics": {name: metrics[name] for name in kept if _is_valid_score(metrics.get(name))},
     }
+    data = _read_data_fingerprint(folder / task / DATA_FILE)
+    if data is not None:
+        record["data"] = data
+    return record
+
+
+def _read_data_fingerprint(
+    data_file: Path,
+) -> Optional[Dict[str, Any]]:
+    """
+    Reads the fingerprint that a run wrote next to its metrics.
+
+    Args:
+        data_file: The run's ``data.json``.
+
+    Returns:
+        The fingerprint, or None if the run has none or it cannot be read
+        (with a warning), so that the run counts as unverified.
+    """
+    if not data_file.exists():
+        return None
+    try:
+        data = json.loads(data_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        warnings.warn(f"Ignored {data_file}: {error}")
+        return None
+    if not is_fingerprint(data):
+        warnings.warn(f"Ignored {data_file}: it is not a data fingerprint.")
+        return None
+    return {field: data[field] for field in FINGERPRINT_FIELDS}
 
 
 def _choose_episode_folder(

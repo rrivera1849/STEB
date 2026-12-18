@@ -299,3 +299,109 @@ def test_read_scores_rejects_repeated_runs_and_missing_fields(tmp_path):
     path.write_text(json.dumps(record))
     with pytest.raises(ValueError, match="missing fields"):
         read_scores(path)
+
+
+def fingerprint(sha256, n_classes=2, n_texts=4):
+    """Builds a data fingerprint."""
+    per_class = n_texts // n_classes
+    return {"scheme": 1, "n_classes": n_classes, "n_texts": n_texts,
+            "min_texts_per_class": per_class, "max_texts_per_class": per_class, "sha256": sha256}
+
+
+REFERENCE = {
+    (dataset, task, "1_1"): fingerprint(f"ok-{dataset}")
+    for dataset, task in [("a", "clustering"), ("b", "clustering"), ("c", "clustering"), ("d", "retrieval")]
+}
+
+
+def make_checked_model(model, wrong=(), unchecked=()):
+    """Builds a full model whose runs carry data fingerprints, wrong for some datasets and absent for others."""
+    records = make_full_model(model)
+    for record in records:
+        if record["dataset"] in wrong:
+            record["data"] = fingerprint("other", n_classes=1, n_texts=2)
+        elif record["dataset"] not in unchecked:
+            record["data"] = fingerprint(f"ok-{record['dataset']}")
+    return records
+
+
+def test_runs_on_the_reference_data_are_verified(tmp_path):
+    boards = load_test_boards(tmp_path, OPERATIONAL, DETECTION)
+
+    checked = score_models(make_checked_model("m"), boards, data_reference=REFERENCE)["m"]
+    unchecked = score_models(make_full_model("m"), boards)["m"]
+
+    assert checked["operational"].score == unchecked["operational"].score == pytest.approx(55)
+    assert checked["operational"].unverified == ()
+    assert checked["operational"].data_mismatched == ()
+
+
+def test_run_on_other_data_does_not_count(tmp_path):
+    boards = load_test_boards(tmp_path, OPERATIONAL, DETECTION)
+
+    result = score_models(make_checked_model("m", wrong={"a"}), boards, data_reference=REFERENCE)["m"]
+
+    assert result["operational"].score is None
+    assert result["detection"].score is None
+    assert result["operational"].components == {"clustering": None, "retrieval": pytest.approx(50)}
+    assert result["operational"].missing == ()
+    assert result["operational"].mismatched == ()
+    [mismatch] = result["operational"].data_mismatched
+    assert (mismatch.entry.dataset, mismatch.expected["sha256"], mismatch.found["n_classes"]) == ("a", "ok-a", 1)
+
+
+def test_runs_without_data_are_scored_but_unverified(tmp_path):
+    boards = load_test_boards(tmp_path, OPERATIONAL, DETECTION)
+    reference = {key: value for key, value in REFERENCE.items() if key[0] != "d"}
+
+    result = score_models(make_checked_model("m", unchecked={"b"}), boards, data_reference=reference)["m"]
+
+    assert result["operational"].score == pytest.approx(55)
+    assert [e.dataset for e in result["operational"].unverified] == ["b", "d"]
+    assert result["operational"].data_mismatched == ()
+
+
+def test_without_a_reference_nothing_is_checked(tmp_path):
+    boards = load_test_boards(tmp_path, OPERATIONAL)
+
+    result = score_models(make_checked_model("m", wrong={"a"}), boards)["m"]["operational"]
+
+    assert result.score == pytest.approx(55)
+    assert result.unverified == () and result.data_mismatched == ()
+
+
+def test_data_is_only_checked_at_the_entry_episode_configuration(tmp_path):
+    boards = load_test_boards(tmp_path, OPERATIONAL)
+    records = make_checked_model("m", wrong={"a"})
+    records[0]["episode_config"] = "1_10"
+
+    result = score_models(records, boards, data_reference=REFERENCE)["m"]["operational"]
+
+    assert [(m.entry.dataset, m.found) for m in result.mismatched] == [("a", "1_10")]
+    assert result.data_mismatched == ()
+
+
+def test_collect_scores_reads_data_fingerprints(tmp_path):
+    write_run(tmp_path, "amazon", "checked", "-1_1", "retrieval", {"mrr": 0.5})
+    (tmp_path / "amazon/checked/-1_1/retrieval/data.json").write_text(json.dumps({**fingerprint("x"), "extra": 1}))
+    write_run(tmp_path, "amazon", "old", "-1_1", "retrieval", {"mrr": 0.5})
+    write_run(tmp_path, "amazon", "broken", "-1_1", "retrieval", {"mrr": 0.5})
+    (tmp_path / "amazon/broken/-1_1/retrieval/data.json").write_text('{"sha256": "x"}')
+
+    with pytest.warns(UserWarning, match="broken.*not a data fingerprint"):
+        records = {r["model"]: r for r in collect_scores([tmp_path])}
+
+    assert records["checked"]["data"] == fingerprint("x")
+    assert "data" not in records["old"] and "data" not in records["broken"]
+
+
+def test_scores_file_round_trip_keeps_data_fingerprints(tmp_path):
+    path = tmp_path / "scores.jsonl"
+    records = make_checked_model("m", unchecked={"b"})
+
+    write_scores(records, path)
+
+    assert read_scores(path) == sorted(records, key=lambda r: (r["model"], r["dataset"], r["task"]))
+    path.write_text(json.dumps({**records[0], "data": {"sha256": "x"}}))
+    with pytest.raises(ValueError, match="not a data fingerprint"):
+        read_scores(path)
