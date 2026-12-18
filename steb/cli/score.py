@@ -207,6 +207,9 @@ def print_model_report(
         print(colored(f"Incomplete on: {', '.join(incomplete)}", "yellow"))
 
     for board_id, board_report in model_report.items():
+        # A breakdown without a single complete component says nothing.
+        if all(value is None for value in board_report["components"].values()):
+            continue
         lines = describe_components(boards[board_id], board_report["components"])
         if lines:
             print()

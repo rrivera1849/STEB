@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 import steb.cli.run as cli
+from steb.cli.score import describe_components
 from steb.scoring import collect_scores, get_board_path, load_boards, read_scores, score_models
 
 BOARDS = load_boards(get_board_path("v1"))
@@ -96,7 +97,21 @@ def test_text_report(monkeypatch, results_dir, tmp_path, capsys):
     assert "operational                           null" in output
     assert "Missing runs (" in output
     assert "sms_spam clustering: expected 1_200, found 2_200" in output
-    assert "task clustering" in output and "axis " in output
+    # The board's retrieval runs complete the operational retrieval task, and no definitional column.
+    assert "operational breakdown:" in output
+    assert "definitional breakdown:" not in output
+
+
+def test_breakdown_nests_columns_under_axes():
+    board = BOARDS["definitional"]
+    axis = board.entries[0].axis
+    column = board.entries[0].column
+    lines = describe_components(board, {axis: 50.0, column: 40.0})
+
+    axis_line = next(i for i, line in enumerate(lines) if line.startswith(f"  axis {axis} "))
+    assert lines[axis_line].endswith("50.00")
+    assert any(line.startswith(f"    column {column} ") and line.endswith("40.00") for line in lines[axis_line:])
+    assert any(line.endswith("null") for line in lines)
 
 
 def test_token_capped_runs_are_reported(monkeypatch, results_dir, tmp_path, capsys):
