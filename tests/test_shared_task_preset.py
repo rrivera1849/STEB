@@ -134,6 +134,7 @@ class TestCommandLine:
         assert "planned:" in output
         assert f"0 of {len(runs)} planned runs have results" in output
         assert "--batch-size 8" in output
+        assert not {dataset for dataset, _, _ in runs} & cli.DEBUG_SKIPPED_DATASETS
 
     def test_dataset_option(self, monkeypatch, tmp_path, evaluate_calls):
         monkeypatch.setattr(

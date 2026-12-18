@@ -26,6 +26,8 @@ TASK_SUBCOMMANDS = {
     "probing",
 }
 KNOWN_SUBCOMMANDS = UTILITY_SUBCOMMANDS | TASK_SUBCOMMANDS
+# Not picked by --debug: their retrieval runs need more than a 40 GB GPU at the default batch size.
+DEBUG_SKIPPED_DATASETS = {"amazon", "fanfiction"}
 
 
 def add_common_arguments(parser):
@@ -331,7 +333,8 @@ def select_preset_runs(
     Args:
         preset_config: A resolved preset.
         datasets: The datasets to keep, or None for all of them.
-        debug: If True and no datasets are given, keep the first dataset of each task.
+        debug: If True and no datasets are given, keep the first dataset of each task,
+            passing over ``DEBUG_SKIPPED_DATASETS`` where the task has others.
 
     Returns:
         The restricted preset.
@@ -339,7 +342,8 @@ def select_preset_runs(
     if not datasets and debug:
         first_by_task = {}
         for item in preset_config["config"]["tasks"]:
-            first_by_task.setdefault(item["task"], item["datasets"][0])
+            light = [name for name in item["datasets"] if name not in DEBUG_SKIPPED_DATASETS]
+            first_by_task.setdefault(item["task"], (light or item["datasets"])[0])
         datasets = list(first_by_task.values())
     return filter_preset_datasets(preset_config, datasets) if datasets else preset_config
 
