@@ -1,0 +1,381 @@
+# Frozen by scripts/build_boards.py. Do not edit or regenerate this file:
+# new results can yield other clusters, which would change every published score.
+version: v1
+frozen_from:
+  threshold: 0.5
+  models: [LUAR-CRUD, LUAR-MUD, LUSR, ModernBERT-base, ModernBERT-large, Qwen2-0.5B, Qwen3-0.6B-Base, Qwen3-Embedding-8B, Qwen3.5-0.8B-Base, Qwen3.5-2B-Base, Qwen3.5-4B-Base, Style-Embedding, all-mpnet-base-v2, bert-large-cased, bert-large-uncased, bge-base-en-v1.5, bge-large-en-v1.5, deberta-v3-base, deberta-v3-large, e5-base-v2, e5-large-v2, functionwordfreq, gpt2-xl, gte-base-en-v1.5, gte-large-en-v1.5, jina-embeddings-v3, lisa_checkpoint, mstyledistance, multilingual-style-representation, multilingual-style-representation-Llama-3.2, neurobiber, opt-1.3b, roberta-base, roberta-large, star, styledistance, styledistance_synthetic_only, surface_pos.yaml, tfidfngrams_fineweb_sample10bt_1-2grams.pkl, tfidfngrams_fineweb_sample10bt_1-3grams.pkl, tfidfngrams_mud_subset_1-2grams.pkl, tfidfngrams_mud_subset_1-3grams.pkl]
+boards:
+- id: operational
+  title: Operational
+  track: null
+  ranked: true
+  aggregation: operational
+  entries:
+  - {dataset: blog_gender, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_1}
+  - {dataset: hate_speech_and_offensive_language, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_2}
+  - {dataset: hate_speech, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_3}
+  - {dataset: stackexchange_politeness, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_4}
+  - {dataset: machine_text_detection_DetectRL_writing_prompt, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_5}
+  - {dataset: machine_text_detection_DetectRL_yelp_review, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_5}
+  - {dataset: pastel_politics, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_6}
+  - {dataset: blog_age, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_7}
+  - {dataset: enron_spam, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_8}
+  - {dataset: core, task: clustering, metric: v_measure, episode_config: '1_25', cluster: cluster_9}
+  - {dataset: x_genre, task: clustering, metric: v_measure, episode_config: '1_46', cluster: cluster_9}
+  - {dataset: fce_l1, task: clustering, metric: v_measure, episode_config: '1_25', cluster: cluster_10}
+  - {dataset: masc_text_genre, task: clustering, metric: v_measure, episode_config: '1_150', cluster: cluster_11}
+  - {dataset: sms_spam, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_11}
+  - {dataset: telegram-spam-ham, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_12}
+  - {dataset: machine_text_detection_MAGE_cmv, task: clustering, metric: v_measure, episode_config: '1_60', cluster: cluster_13}
+  - {dataset: machine_text_detection_MAGE_eli5, task: clustering, metric: v_measure, episode_config: '1_73', cluster: cluster_13}
+  - {dataset: machine_text_detection_MAGE_hswag, task: clustering, metric: v_measure, episode_config: '1_66', cluster: cluster_13}
+  - {dataset: machine_text_detection_MAGE_roct, task: clustering, metric: v_measure, episode_config: '1_76', cluster: cluster_13}
+  - {dataset: machine_text_detection_MAGE_sci_gen, task: clustering, metric: v_measure, episode_config: '1_36', cluster: cluster_13}
+  - {dataset: machine_text_detection_MAGE_squad, task: clustering, metric: v_measure, episode_config: '1_55', cluster: cluster_13}
+  - {dataset: machine_text_detection_MAGE_tldr, task: clustering, metric: v_measure, episode_config: '1_57', cluster: cluster_13}
+  - {dataset: machine_text_detection_MAGE_wp, task: clustering, metric: v_measure, episode_config: '1_70', cluster: cluster_13}
+  - {dataset: machine_text_detection_MAGE_xsum, task: clustering, metric: v_measure, episode_config: '1_86', cluster: cluster_13}
+  - {dataset: machine_text_detection_MAGE_yelp, task: clustering, metric: v_measure, episode_config: '1_42', cluster: cluster_13}
+  - {dataset: machine_text_detection_PAN24_news, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_13}
+  - {dataset: machine_text_detection_PAN25_26_essays, task: clustering, metric: v_measure, episode_config: '1_25', cluster: cluster_13}
+  - {dataset: machine_text_detection_PAN25_26_news, task: clustering, metric: v_measure, episode_config: '1_59', cluster: cluster_13}
+  - {dataset: pastel_gender, task: clustering, metric: v_measure, episode_config: '1_55', cluster: cluster_14}
+  - {dataset: pastel_tod, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_15}
+  - {dataset: machine_text_detection_M4_arxiv, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_16}
+  - {dataset: machine_text_detection_M4_wikihow, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_16}
+  - {dataset: machine_text_detection_M4_wikipedia, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_16}
+  - {dataset: corpus-of-diverse-styles, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_17}
+  - {dataset: eWAVE, task: clustering, metric: v_measure, episode_config: '1_29', cluster: cluster_17}
+  - {dataset: machine_text_detection_DetectRL_xsum, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_17}
+  - {dataset: bible_versions, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_18}
+  - {dataset: machine_text_detection_DetectRL_arxiv, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_18}
+  - {dataset: machine_text_detection_DetectRL_direct_prompt, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_18}
+  - {dataset: machine_text_detection_DetectRL_paraphrase_attacks, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_18}
+  - {dataset: machine_text_detection_DetectRL_perturbation_attacks, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_18}
+  - {dataset: ceeces, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_19}
+  - {dataset: pastel_age, task: clustering, metric: v_measure, episode_config: '1_25', cluster: cluster_20}
+  - {dataset: pastel_education, task: clustering, metric: v_measure, episode_config: '1_25', cluster: cluster_20}
+  - {dataset: pastel_ethnic, task: clustering, metric: v_measure, episode_config: '1_25', cluster: cluster_20}
+  - {dataset: endive, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_21}
+  - {dataset: machine_text_detection_DetectRL_prompt_attacks, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_21}
+  - {dataset: machine_text_detection_M4_peerread, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_21}
+  - {dataset: machine_text_detection_M4_reddit, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_21}
+  - {dataset: machine_text_detection_PAN25_26_fiction, task: clustering, metric: v_measure, episode_config: '1_25', cluster: cluster_21}
+  - {dataset: machine_text_detection_PAN25_collaborative, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_21}
+  - {dataset: gede_essay_detection, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_22}
+  - {dataset: wikipedia_politeness, task: clustering, metric: v_measure, episode_config: '1_200', cluster: cluster_23}
+  - {dataset: pastel_gender, task: all_to_all_pair_classification, metric: auc, episode_config: '1_55', cluster: cluster_1}
+  - {dataset: pastel_tod, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_1}
+  - {dataset: bible_versions, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_2}
+  - {dataset: corpus-of-diverse-styles, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_2}
+  - {dataset: eWAVE, task: all_to_all_pair_classification, metric: auc, episode_config: '1_29', cluster: cluster_2}
+  - {dataset: endive, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_2}
+  - {dataset: pastel_age, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', cluster: cluster_3}
+  - {dataset: pastel_education, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', cluster: cluster_3}
+  - {dataset: pastel_ethnic, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', cluster: cluster_3}
+  - {dataset: fce_l1, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', cluster: cluster_4}
+  - {dataset: pastel_politics, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_4}
+  - {dataset: stackexchange_politeness, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_5}
+  - {dataset: wikipedia_politeness, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_5}
+  - {dataset: enron_spam, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_6}
+  - {dataset: hate_speech, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_6}
+  - {dataset: sms_spam, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_6}
+  - {dataset: telegram-spam-ham, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_6}
+  - {dataset: core, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', cluster: cluster_7}
+  - {dataset: masc_text_genre, task: all_to_all_pair_classification, metric: auc, episode_config: '1_150', cluster: cluster_7}
+  - {dataset: x_genre, task: all_to_all_pair_classification, metric: auc, episode_config: '1_46', cluster: cluster_7}
+  - {dataset: blog_age, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_8}
+  - {dataset: blog_gender, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_8}
+  - {dataset: ceeces, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_8}
+  - {dataset: hate_speech_and_offensive_language, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', cluster: cluster_9}
+  - {dataset: pan24_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_1}
+  - {dataset: pan25_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_1}
+  - {dataset: pan23_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_2}
+  - {dataset: pan24_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_2}
+  - {dataset: pan25_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_2}
+  - {dataset: pan26_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_2}
+  - {dataset: pan26_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_2}
+  - {dataset: radiotalk, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_3}
+  - {dataset: pan14_authorship_verification_corpus1_english_essays_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_4}
+  - {dataset: pan14_authorship_verification_corpus2_english_essays_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_4}
+  - {dataset: pan23_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_4}
+  - {dataset: pan24_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_4}
+  - {dataset: pan25_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_4}
+  - {dataset: pan22_style_change_advanced, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_5}
+  - {dataset: pan22_style_change_basic, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_5}
+  - {dataset: pan22_style_change_sentence, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_5}
+  - {dataset: pan23_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_5}
+  - {dataset: pan14_authorship_verification_corpus1_english_novels_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_6}
+  - {dataset: pan14_authorship_verification_corpus2_english_novels_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_6}
+  - {dataset: enron_authorship_corpus, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_7}
+  - {dataset: pan18_style_change, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_7}
+  - {dataset: pan26_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_7}
+  - {dataset: pan20_authorship_verification_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_8}
+  - {dataset: pan21_authorship_verification_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_8}
+  - {dataset: pan13_authorship_verification_english_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_9}
+  - {dataset: pan15_authorship_verification_english_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', cluster: cluster_9}
+  - {dataset: ASSET, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', cluster: cluster_1}
+  - {dataset: OneStopEnglishCorpus, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', cluster: cluster_1}
+  - {dataset: STEL_feature, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_100', cluster: cluster_1}
+  - {dataset: STEL_register, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_196', cluster: cluster_1}
+  - {dataset: StylePTB, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_25', cluster: cluster_1}
+  - {dataset: SynthSTEL_feature, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_100', cluster: cluster_1}
+  - {dataset: SynthSTEL_register, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_100', cluster: cluster_1}
+  - {dataset: corpus-of-diverse-styles, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', cluster: cluster_1}
+  - {dataset: parallel_shakespeare, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', cluster: cluster_1}
+  - {dataset: twitter_aave_sae, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', cluster: cluster_1}
+  - {dataset: graded_formality, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', cluster: cluster_2}
+  - {dataset: authbench_attribution_en, task: retrieval, metric: mrr, episode_config: '-1_1', cluster: cluster_1}
+  - {dataset: fanfiction, task: retrieval, metric: mrr, episode_config: '-1_1', cluster: cluster_1}
+  - {dataset: stackexchange_retrieval, task: retrieval, metric: mrr, episode_config: '-1_1', cluster: cluster_1}
+  - {dataset: amazon, task: retrieval, metric: mrr, episode_config: '-1_1', cluster: cluster_2}
+  - {dataset: pan18_cross_domain_authorship_attribution_english, task: retrieval, metric: mrr, episode_config: '-1_1', cluster: cluster_2}
+  - {dataset: probing_amazon, task: probing, metric: average, episode_config: '1_1', cluster: cluster_1}
+  - {dataset: probing_blog, task: probing, metric: average, episode_config: '1_1', cluster: cluster_1}
+  - {dataset: probing_reddit, task: probing, metric: average, episode_config: '1_1', cluster: cluster_1}
+  - {dataset: probing_stackexchange, task: probing, metric: average, episode_config: '1_1', cluster: cluster_1}
+- id: definitional
+  title: Definitional
+  track: linguistic
+  ranked: true
+  aggregation: definitional
+  entries:
+  - {dataset: core, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', column: Genre, axis: Object of Study}
+  - {dataset: core, task: clustering, metric: v_measure, episode_config: '1_25', column: Genre, axis: Object of Study}
+  - {dataset: x_genre, task: all_to_all_pair_classification, metric: auc, episode_config: '1_46', column: Genre, axis: Object of Study}
+  - {dataset: x_genre, task: clustering, metric: v_measure, episode_config: '1_46', column: Genre, axis: Object of Study}
+  - {dataset: masc_text_genre, task: all_to_all_pair_classification, metric: auc, episode_config: '1_150', column: Genre, axis: Object of Study}
+  - {dataset: masc_text_genre, task: clustering, metric: v_measure, episode_config: '1_150', column: Genre, axis: Object of Study}
+  - {dataset: corpus-of-diverse-styles, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', column: Genre, axis: Object of Study}
+  - {dataset: corpus-of-diverse-styles, task: clustering, metric: v_measure, episode_config: '1_200', column: Genre, axis: Object of Study}
+  - {dataset: corpus-of-diverse-styles, task: order_alignment, metric: acc_mean, episode_config: '1_200', column: Genre, axis: Object of Study}
+  - {dataset: STEL_register, task: order_alignment, metric: acc_mean, episode_config: '1_196', column: Register, axis: Object of Study}
+  - {dataset: SynthSTEL_register, task: order_alignment, metric: acc_mean, episode_config: '1_100', column: Register, axis: Object of Study}
+  - {dataset: graded_formality, task: order_alignment, metric: acc_mean, episode_config: '1_200', column: Register, axis: Object of Study}
+  - {dataset: OneStopEnglishCorpus, task: order_alignment, metric: acc_mean, episode_config: '1_200', column: Register, axis: Object of Study}
+  - {dataset: wikipedia_politeness, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', column: Register, axis: Object of Study}
+  - {dataset: wikipedia_politeness, task: clustering, metric: v_measure, episode_config: '1_200', column: Register, axis: Object of Study}
+  - {dataset: stackexchange_politeness, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', column: Register, axis: Object of Study}
+  - {dataset: stackexchange_politeness, task: clustering, metric: v_measure, episode_config: '1_200', column: Register, axis: Object of Study}
+  - {dataset: ASSET, task: order_alignment, metric: acc_mean, episode_config: '1_200', column: Register, axis: Object of Study}
+  - {dataset: bible_versions, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', column: Time, axis: Object of Study}
+  - {dataset: bible_versions, task: clustering, metric: v_measure, episode_config: '1_200', column: Time, axis: Object of Study}
+  - {dataset: ceeces, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', column: Time, axis: Object of Study}
+  - {dataset: ceeces, task: clustering, metric: v_measure, episode_config: '1_200', column: Time, axis: Object of Study}
+  - {dataset: parallel_shakespeare, task: order_alignment, metric: acc_mean, episode_config: '1_200', column: Time, axis: Object of Study}
+  - {dataset: blog_age, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', column: Demographics, axis: Object of Study}
+  - {dataset: blog_age, task: clustering, metric: v_measure, episode_config: '1_200', column: Demographics, axis: Object of Study}
+  - {dataset: blog_gender, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', column: Demographics, axis: Object of Study}
+  - {dataset: blog_gender, task: clustering, metric: v_measure, episode_config: '1_200', column: Demographics, axis: Object of Study}
+  - {dataset: fce_l1, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', column: Demographics, axis: Object of Study}
+  - {dataset: fce_l1, task: clustering, metric: v_measure, episode_config: '1_25', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_age, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_age, task: clustering, metric: v_measure, episode_config: '1_25', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_education, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_education, task: clustering, metric: v_measure, episode_config: '1_25', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_gender, task: all_to_all_pair_classification, metric: auc, episode_config: '1_55', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_gender, task: clustering, metric: v_measure, episode_config: '1_55', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_ethnic, task: all_to_all_pair_classification, metric: auc, episode_config: '1_25', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_ethnic, task: clustering, metric: v_measure, episode_config: '1_25', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_politics, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', column: Demographics, axis: Object of Study}
+  - {dataset: pastel_politics, task: clustering, metric: v_measure, episode_config: '1_200', column: Demographics, axis: Object of Study}
+  - {dataset: endive, task: all_to_all_pair_classification, metric: auc, episode_config: '1_200', column: Dialect, axis: Object of Study}
+  - {dataset: endive, task: clustering, metric: v_measure, episode_config: '1_200', column: Dialect, axis: Object of Study}
+  - {dataset: twitter_aave_sae, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', column: Dialect, axis: Object of Study}
+  - {dataset: eWAVE, task: all_to_all_pair_classification, metric: auc, episode_config: '1_29', column: Dialect, axis: Object of Study}
+  - {dataset: eWAVE, task: clustering, metric: v_measure, episode_config: '1_29', column: Dialect, axis: Object of Study}
+  - {dataset: pan13_authorship_verification_english_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan14_authorship_verification_corpus1_english_essays_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan14_authorship_verification_corpus1_english_novels_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan14_authorship_verification_corpus2_english_essays_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan14_authorship_verification_corpus2_english_novels_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan15_authorship_verification_english_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan20_authorship_verification_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan21_authorship_verification_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan18_style_change, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan22_style_change_basic, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan22_style_change_sentence, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan22_style_change_advanced, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan23_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan23_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan23_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan24_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan24_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan24_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan25_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan25_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan25_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan26_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan26_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan26_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: enron_authorship_corpus, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2', column: Idiolect, axis: Object of Study}
+  - {dataset: pan18_cross_domain_authorship_attribution_english, task: retrieval, metric: mrr, episode_config: '-1_1', column: Idiolect, axis: Object of Study}
+  - {dataset: amazon, task: retrieval, metric: mrr, episode_config: '-1_1', column: Idiolect, axis: Object of Study}
+  - {dataset: fanfiction, task: retrieval, metric: mrr, episode_config: '-1_1', column: Idiolect, axis: Object of Study}
+  - {dataset: stackexchange_retrieval, task: retrieval, metric: mrr, episode_config: '-1_1', column: Idiolect, axis: Object of Study}
+  - {dataset: probing_amazon, task: probing, metric: average, episode_config: '1_1', column: Linguistic Features, axis: Linguistic Features}
+  - {dataset: probing_blog, task: probing, metric: average, episode_config: '1_1', column: Linguistic Features, axis: Linguistic Features}
+  - {dataset: probing_reddit, task: probing, metric: average, episode_config: '1_1', column: Linguistic Features, axis: Linguistic Features}
+  - {dataset: probing_stackexchange, task: probing, metric: average, episode_config: '1_1', column: Linguistic Features, axis: Linguistic Features}
+  - {dataset: StylePTB, task: order_alignment, metric: acc_mean, episode_config: '1_25', column: Linguistic Features, axis: Linguistic Features}
+  - {dataset: STEL_feature, task: order_alignment, metric: acc_mean, episode_config: '1_100', column: Linguistic Features, axis: Linguistic Features}
+  - {dataset: SynthSTEL_feature, task: order_alignment, metric: acc_mean, episode_config: '1_100', column: Linguistic Features, axis: Linguistic Features}
+  - {dataset: STEL_register, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_196', column: Content Independence, axis: Content Independence}
+  - {dataset: STEL_feature, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_100', column: Content Independence, axis: Content Independence}
+  - {dataset: SynthSTEL_register, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_100', column: Content Independence, axis: Content Independence}
+  - {dataset: SynthSTEL_feature, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_100', column: Content Independence, axis: Content Independence}
+  - {dataset: corpus-of-diverse-styles, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', column: Content Independence, axis: Content Independence}
+  - {dataset: graded_formality, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', column: Content Independence, axis: Content Independence}
+  - {dataset: OneStopEnglishCorpus, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', column: Content Independence, axis: Content Independence}
+  - {dataset: parallel_shakespeare, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', column: Content Independence, axis: Content Independence}
+  - {dataset: ASSET, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', column: Content Independence, axis: Content Independence}
+  - {dataset: StylePTB, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_25', column: Content Independence, axis: Content Independence}
+  - {dataset: twitter_aave_sae, task: order_alignment, metric: distractor_acc_mean, episode_config: '1_200', column: Content Independence, axis: Content Independence}
+- id: multilingual
+  title: Multilingual
+  track: null
+  ranked: true
+  aggregation: multilingual
+  entries:
+  - {dataset: authbench_attribution_ar, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: authbench_attribution_de, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: authbench_attribution_es, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: authbench_attribution_fr, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: authbench_attribution_hi, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: authbench_attribution_ja, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: authbench_attribution_ko, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: authbench_attribution_ru, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: authbench_attribution_zh, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: pan13_authorship_verification_greek_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan13_authorship_verification_spanish_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus1_dutch_essays_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus1_dutch_reviews_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus1_greek_articles_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus1_spanish_articles_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus2_dutch_essays_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus2_dutch_reviews_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus2_greek_articles_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus2_spanish_articles_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan15_authorship_verification_dutch_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan15_authorship_verification_greek_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan15_authorship_verification_spanish_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan18_cross_domain_authorship_attribution_french, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: pan18_cross_domain_authorship_attribution_italian, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: pan18_cross_domain_authorship_attribution_polish, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: pan18_cross_domain_authorship_attribution_spanish, task: retrieval, metric: mrr, episode_config: '-1_1'}
+- id: ai_text_detection
+  title: AI-text detection
+  track: applications
+  ranked: true
+  aggregation: mean
+  entries:
+  - {dataset: machine_text_detection_DetectRL_arxiv, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_DetectRL_direct_prompt, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_DetectRL_writing_prompt, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_DetectRL_xsum, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_DetectRL_yelp_review, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_M4_arxiv, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_M4_peerread, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_M4_reddit, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_M4_wikihow, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_M4_wikipedia, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_MAGE_cmv, task: clustering, metric: v_measure, episode_config: '1_60'}
+  - {dataset: machine_text_detection_MAGE_eli5, task: clustering, metric: v_measure, episode_config: '1_73'}
+  - {dataset: machine_text_detection_MAGE_hswag, task: clustering, metric: v_measure, episode_config: '1_66'}
+  - {dataset: machine_text_detection_MAGE_roct, task: clustering, metric: v_measure, episode_config: '1_76'}
+  - {dataset: machine_text_detection_MAGE_sci_gen, task: clustering, metric: v_measure, episode_config: '1_36'}
+  - {dataset: machine_text_detection_MAGE_squad, task: clustering, metric: v_measure, episode_config: '1_55'}
+  - {dataset: machine_text_detection_MAGE_tldr, task: clustering, metric: v_measure, episode_config: '1_57'}
+  - {dataset: machine_text_detection_MAGE_wp, task: clustering, metric: v_measure, episode_config: '1_70'}
+  - {dataset: machine_text_detection_MAGE_xsum, task: clustering, metric: v_measure, episode_config: '1_86'}
+  - {dataset: machine_text_detection_MAGE_yelp, task: clustering, metric: v_measure, episode_config: '1_42'}
+  - {dataset: machine_text_detection_PAN24_news, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_PAN25_26_essays, task: clustering, metric: v_measure, episode_config: '1_25'}
+  - {dataset: machine_text_detection_PAN25_26_fiction, task: clustering, metric: v_measure, episode_config: '1_25'}
+  - {dataset: machine_text_detection_PAN25_26_news, task: clustering, metric: v_measure, episode_config: '1_59'}
+  - {dataset: machine_text_detection_PAN25_collaborative, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: gede_essay_detection, task: clustering, metric: v_measure, episode_config: '1_200'}
+- id: ai_text_detection_adversarial
+  title: AI-text detection, adversarial
+  track: applications
+  ranked: false
+  aggregation: mean
+  entries:
+  - {dataset: machine_text_detection_DetectRL_paraphrase_attacks, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_DetectRL_perturbation_attacks, task: clustering, metric: v_measure, episode_config: '1_200'}
+  - {dataset: machine_text_detection_DetectRL_prompt_attacks, task: clustering, metric: v_measure, episode_config: '1_200'}
+- id: authorship_verification
+  title: Authorship verification
+  track: applications
+  ranked: true
+  aggregation: mean
+  entries:
+  - {dataset: pan13_authorship_verification_english_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus1_english_essays_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus1_english_novels_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus2_english_essays_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan14_authorship_verification_corpus2_english_novels_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan15_authorship_verification_english_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan20_authorship_verification_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan21_authorship_verification_test, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan18_style_change, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan22_style_change_basic, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan22_style_change_sentence, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan22_style_change_advanced, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan23_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan23_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan23_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan24_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan24_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan24_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan25_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan25_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan25_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan26_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan26_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan26_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: enron_authorship_corpus, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+- id: authorship_verification_easy
+  title: Authorship verification, easy
+  track: applications
+  ranked: true
+  aggregation: mean
+  entries:
+  - {dataset: pan22_style_change_basic, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan23_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan24_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan25_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan26_style_change_easy, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+- id: authorship_verification_medium
+  title: Authorship verification, medium
+  track: applications
+  ranked: true
+  aggregation: mean
+  entries:
+  - {dataset: pan22_style_change_advanced, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan23_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan24_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan25_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan26_style_change_medium, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+- id: authorship_verification_hard
+  title: Authorship verification, hard
+  track: applications
+  ranked: true
+  aggregation: mean
+  entries:
+  - {dataset: pan22_style_change_sentence, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan23_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan24_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan25_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+  - {dataset: pan26_style_change_hard, task: pre_defined_pair_classification, metric: auc, episode_config: '1_2'}
+- id: authorship_retrieval
+  title: Authorship retrieval
+  track: applications
+  ranked: true
+  aggregation: mean
+  entries:
+  - {dataset: pan18_cross_domain_authorship_attribution_english, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: amazon, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: fanfiction, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: stackexchange_retrieval, task: retrieval, metric: mrr, episode_config: '-1_1'}
+  - {dataset: authbench_attribution_en, task: retrieval, metric: mrr, episode_config: '-1_1'}
