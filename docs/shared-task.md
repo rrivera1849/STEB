@@ -9,10 +9,12 @@ You check your model, run exactly what is scored, score yourself locally, and th
 
 ## 1. Install
 
+STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `python3.12` below if your default is older.
+
 ```bash
 git clone https://github.com/rrivera1849/STEB.git
 cd STEB
-python3 -m venv venv
+python3 -m venv venv  # Python 3.11 or newer
 source venv/bin/activate
 pip install -e .
 ```
