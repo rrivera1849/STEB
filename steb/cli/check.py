@@ -38,7 +38,11 @@ CHECK_TEXTS = (
 )
 
 # Largest relative L2 difference allowed between two embeddings of one text.
+# Correct models differ by about 1e-6 in float32 and up to about 1e-2 in
+# bfloat16, while batch-dependence bugs differ by about 1.
 DEFAULT_TOLERANCE = 1e-3
+HALF_PRECISION_TOLERANCE = 5e-2
+HALF_PRECISION_DTYPES = ("torch.float16", "torch.bfloat16")
 
 
 @dataclass(frozen=True)
@@ -93,7 +97,7 @@ def run_check_command(
     results.extend(run_checks(
         model,
         batch_size=args.batch_size,
-        tolerance=args.tolerance,
+        tolerance=args.tolerance or get_default_tolerance(load_info),
         debug=args.debug,
         load_info=load_info,
     ))
@@ -138,13 +142,29 @@ def create_check_parser(
     parser.add_argument(
         "--tolerance",
         type=float,
-        default=DEFAULT_TOLERANCE,
-        help=f"Largest relative difference allowed between two embeddings of one text (default {DEFAULT_TOLERANCE}).",
+        default=None,
+        help=f"Largest relative difference allowed between two embeddings of one text "
+        f"(default {DEFAULT_TOLERANCE}, or {HALF_PRECISION_TOLERANCE} for float16 and bfloat16 models).",
     )
     parser.add_argument("--debug", default=False, action="store_true", help="Print every embedding difference.")
     # The shared task evaluates with remote code off; approved models still run.
     parser.set_defaults(trust_remote_code=False, batch_size=len(CHECK_TEXTS), output_folder=None)
     return parser
+
+
+def get_default_tolerance(
+    load_info: Dict[str, Any],
+) -> float:
+    """
+    Returns the tolerance for a model's precision.
+
+    Args:
+        load_info: The loading description, see ``describe_loading``.
+
+    Returns:
+        ``HALF_PRECISION_TOLERANCE`` for float16 and bfloat16 models, else ``DEFAULT_TOLERANCE``.
+    """
+    return HALF_PRECISION_TOLERANCE if load_info.get("dtype") in HALF_PRECISION_DTYPES else DEFAULT_TOLERANCE
 
 
 def describe_loading(

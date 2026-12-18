@@ -84,7 +84,7 @@ class BatchDependentModel(HashModel):
 
     def embed_batch(self, texts: List[str]) -> np.ndarray:
         rows = super().embed_batch(texts)
-        return rows + 0.1 * rows.mean(axis=0)
+        return rows + 0.5 * rows.mean(axis=0)
 
 
 class NoisyModel(HashModel):
@@ -249,6 +249,18 @@ class TestRealModels:
         model.tokenizer.padding_side = "left"
         results = _results(model)
         assert not results["batch_size"] and not results["batch_content"]
+
+
+def test_tolerance_follows_precision():
+    assert check.get_default_tolerance({"dtype": "torch.float32"}) == check.DEFAULT_TOLERANCE
+    assert check.get_default_tolerance({"dtype": "torch.bfloat16"}) == check.HALF_PRECISION_TOLERANCE
+    assert check.get_default_tolerance({}) == check.DEFAULT_TOLERANCE
+
+    differences = check.relative_differences(
+        BatchDependentModel().embed_multiple([[text] for text in check.CHECK_TEXTS], 1),
+        BatchDependentModel().embed_multiple([[text] for text in check.CHECK_TEXTS], len(check.CHECK_TEXTS)),
+    )
+    assert differences.max() > check.HALF_PRECISION_TOLERANCE, "the broken model must fail at either tolerance"
 
 
 def test_dataset_runs_follow_the_shared_task():

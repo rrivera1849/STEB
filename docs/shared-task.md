@@ -60,7 +60,7 @@ Useful options:
 ```bash
 steb check "<org/your-model>" --dataset eWAVE      # also run one small dataset
 steb check "<org/your-model>" --debug              # print every embedding difference
-steb check "<org/your-model>" --tolerance 1e-2     # relative difference allowed (default 1e-3)
+steb check "<org/your-model>" --tolerance 1e-2     # relative difference allowed (default 1e-3, 5e-2 in float16 or bfloat16)
 ```
 
 ## 4. Run the shared task
