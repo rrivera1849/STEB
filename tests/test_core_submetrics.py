@@ -93,6 +93,27 @@ def test_evaluate_submetrics_predicate_filters_using_metadata():
     assert task.calls == [(["e1", "e2", "e3"], ["a_query", "b_target", "c_target"])]
 
 
+def test_evaluate_submetrics_skips_bucket_without_queries():
+    """A bucket no query falls in is skipped, not run with zero queries (AuthBench Hindi has no short queries)."""
+    processed_data = (["e1", "e2", "e3"], ["a_query", "b_target", "c_target"])
+    metadata = [
+        {"length_bucket": "long", "is_query": True},
+        {"length_bucket": "short", "is_query": False},
+        {"length_bucket": "long", "is_query": False},
+    ]
+    submetrics_config = {
+        "length_short": {"field": "length_bucket", "value": "short", "sides": "query"},
+        "length_long": {"field": "length_bucket", "value": "long", "sides": "query"},
+    }
+    task = _FakeTask()
+
+    result = core._evaluate_submetrics(submetrics_config, processed_data, task, metadata=metadata)
+
+    assert result["length_short"] == {"skipped": "no queries with length_bucket = 'short'"}
+    assert result["length_long"] == {"n": 3}
+    assert len(task.calls) == 1
+
+
 def test_evaluate_submetrics_predicate_without_metadata_reports_error():
     processed_data = (["e1"], ["a_query"])
     submetrics_config = {"length_short": {"field": "length_bucket", "value": "short"}}

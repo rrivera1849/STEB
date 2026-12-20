@@ -532,6 +532,12 @@ def _evaluate_submetrics(
             continue
 
         if is_predicate:
+            empty_side = _find_empty_restricted_side(spec, metadata)
+            if empty_side is not None:
+                msg = f"no {empty_side} with {spec['field']} = {spec['value']!r}"
+                print(colored(f"    Skipped submetric '{sub_name}': {msg}", "yellow"))
+                submetrics[sub_name] = {"skipped": msg}
+                continue
             filtered = [
                 (x, y) for x, y, m in zip(all_X, all_y, metadata)
                 if _matches_submetric_predicate(m, spec)
@@ -563,6 +569,34 @@ def _evaluate_submetrics(
             submetrics[sub_name] = {"error": error_msg}
 
     return submetrics
+
+
+def _find_empty_restricted_side(
+    spec: Dict[str, Any],
+    metadata: List[Any],
+) -> Optional[str]:
+    """
+    Finds whether the side a one-sided predicate spec restricts has no matching record,
+    e.g. a length bucket that none of a dataset's queries fall in.
+
+    Args:
+        spec: The predicate spec (see _matches_submetric_predicate).
+        metadata: Per-record metadata dicts (or None for records without metadata).
+
+    Returns:
+        "queries" or "targets" if that side has no match, else None (also for "both").
+    """
+    sides = spec.get("sides", "both")
+    if sides not in ("query", "target"):
+        return None
+    wants_query = sides == "query"
+    has_match = any(
+        m is not None
+        and bool(m.get("is_query")) == wants_query
+        and m.get(spec["field"]) == spec["value"]
+        for m in metadata
+    )
+    return None if has_match else ("queries" if wants_query else "targets")
 
 
 def _iter_task_configs(
