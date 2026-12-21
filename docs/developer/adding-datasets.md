@@ -68,21 +68,28 @@ For custom datasets, replace `loader_kwargs` with `data_dir` and `loader_functio
 
 1. Run `steb new-dataset <name> --type huggingface` or `steb new-dataset <name> --type custom`
 2. Fill in the `tasks` field in `config.json`
-3. For custom datasets, implement the loader and add the download step to `download_datasets.sh` (see [Download Steps](#download-steps))
+3. For custom datasets, implement the loader and add the download to the manifest; for Hugging Face datasets, pin the revision there (see [Download Steps](#download-steps))
 4. Run `steb validate` to check the config
 
 ## Download Steps
 
-`download_datasets.sh` installs each dataset with `install_dataset "<target>" <command> [args...]`. The command runs in an empty work directory and must create the target there. The target is moved into the output directory only if every line of the command succeeds, so the command needs no cleanup or error handling:
+`steb download` reads the manifest of the current version, `steb/downloads/manifests/v1.yaml` (the format is documented in `steb/downloads/manifest.py`). Add an install there:
 
-```sh
-get_my_dataset() {
-    fetch https://example.org/my_dataset.zip my_dataset.zip
-    extract_zip my_dataset.zip -d my_dataset
-}
-install_dataset my_dataset get_my_dataset
+```yaml
+  - name: my_dataset
+    targets: {my_dataset: <tree hash of the installed folder>}
+    sources:
+      - {url: "https://example.org/my_dataset.zip", file: my_dataset.zip, sha256: <sha256 of the zip>}
+    recipe: unzip
+    recipe_args: {archive: my_dataset.zip}
 ```
 
-The helpers (`fetch`, `extract_zip`, `clone_github`, ...) are in `scripts/download_lib.sh`.
+- Sources are fetched into an empty work folder: `url` (with `file` and `sha256`), `github` (with a full `commit`, a `folder` and optionally a sparse `path`), or `hosted` (a file of `steb-benchmark/steb-data`, with `sha256`).
+- A recipe in `steb/downloads/recipes.py` turns the sources into the targets. Leave it out if the sources already are the targets. Add a function there for anything more than extracting an archive.
+- Every target must match its tree hash before it is kept. Compute it with `python -m steb.downloads.tree_hash <folder>` on the installed data, after checking that the data are right.
+- Datasets that no board scores go under `extras`, where pins are optional.
+- A Hugging Face dataset needs no install, but a board dataset must have its revision under `huggingface:` (`HfApi().dataset_info(id).sha`). Loaders read it with `hf_revision(id)`.
 
-A file without a stable public location can be hosted in the Hugging Face dataset repository `steb-benchmark/steb-data`. Upload it there with its origin and license in the dataset card, set `REVISION` in `scripts/fetch_hosted_file.py` to the new commit, and add an `install_dataset` line with the file's SHA-256.
+A file without a stable public location can be hosted in `steb-benchmark/steb-data`. Upload it there with its origin and license in the dataset card, set `hosted_revision` in the manifest to the new commit, and add a `hosted` source with the file's SHA-256.
+
+A new benchmark version gets its own manifest, so the data of earlier versions stay pinned.
