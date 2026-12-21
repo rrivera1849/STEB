@@ -3,6 +3,8 @@ from typing import Any, Dict, List, Tuple
 
 from datasets import load_dataset
 
+from steb.downloads.manifest import hf_revision
+
 
 NLU_TASKS = [
     "logic_bench_yn",
@@ -76,7 +78,7 @@ def _load_one_nlu_task(
     """
     hf_path = f"{HF_OWNER}/{nlu_task}"
     splits = {
-        d: load_dataset(hf_path, split=HF_SPLIT_NAMES[d])
+        d: load_dataset(hf_path, split=HF_SPLIT_NAMES[d], revision=hf_revision(hf_path))
         for d in DIALECTS
     }
 

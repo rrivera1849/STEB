@@ -2,6 +2,8 @@ from typing import Any, Dict, List
 
 from datasets import load_dataset
 
+from steb.downloads.manifest import hf_revision
+
 
 HF_PATH = "TajaKuzmanPungersek/X-GENRE-text-genre-dataset"
 HF_CONFIGS = ["train", "test", "dev"]
@@ -33,7 +35,7 @@ def load_x_genre_dataset(
     """
     records: List[Dict[str, Any]] = []
     for config_name in HF_CONFIGS:
-        ds_dict = load_dataset(HF_PATH, name=config_name)
+        ds_dict = load_dataset(HF_PATH, name=config_name, revision=hf_revision(HF_PATH))
         rows = [row for split_rows in ds_dict.values() for row in split_rows]
         for row in rows:
             if row.get("dataset") not in KEEP_SOURCES:

@@ -1,0 +1,360 @@
+# Download manifest of STEB v1. See steb/downloads/manifest.py for the format.
+#
+# Every scored install pins its sources (sha256 of each downloaded file,
+# commit of each GitHub repository) and the tree_sha256 of each target, as
+# installed. The pins reproduce the data of steb/scoring/boards/v1_data.json.
+
+version: v1
+hosted_revision: 4b30021211ed2de2707d8df3df9ead9ab556e623
+
+# Read by datasets.load_dataset at run time (or by a recipe), at these revisions.
+# Each is the revision that built v1_data.json. AuthBench's 69ed02db (2026-12-11)
+# only changed the README's front matter and links; its data files and configs
+# are those of 375b3b1e. ucirvine/sms_spam is what the legacy id sms_spam
+# redirects to.
+huggingface:
+  MaoXun/AuthBench: 69ed02db36e3fd0a8f7dc2913ea9961fdafce280
+  facebook/asset: c7f2fa4bae55ae656091805d4416c1374582bb4e
+  billray110/corpus-of-diverse-styles: 7a13ba87386bd8c9083ff858944a5f516e43f939
+  SetFit/enron_spam: 1916f66c89d52221ae33eb57d44498b4f3a5df22
+  ucirvine/sms_spam: cae486f927c250fe1d4a5b55f11357964ed1646c
+  thehamkercat/telegram-spam-ham: dbf0a97b4b8cb0a8223378c85b6fc7e4526d43fb
+  barilan/blog_authorship_corpus: 728947f6c98ade87aa396004440cb3b58f173cb8
+  yaful/MAGE: 342663f0a2b775455c023f5d36a1341ff0ec5402
+  StyleDistance/synthstel: c3bd16c3fba3669c6cdedd5588870946fe150f2b
+  TajaKuzmanPungersek/X-GENRE-text-genre-dataset: 19efe0cb2fc3e5fdb018853cc69f6bfdea9ff356
+  # EnDive, one repository per NLU task.
+  abhaygupta1266/logic_bench_yn: a86491502b92330b49b3078c07046bdd60cf4e83
+  abhaygupta1266/logic_bench_mcq: 23991429d1c1a7b7c5651bc05dde1c9c9d4384a9
+  abhaygupta1266/svamp: 0cbb063a29d2fee0c53da97b1f3009a0da1431fe
+  abhaygupta1266/mbpp: 06d3e7a88e4f81f838a1fce50c75313a2a77b69c
+  abhaygupta1266/gsm8k: 15bfa42c8ede8589e775786769f66bc1a1f594b8
+  abhaygupta1266/folio: b7b5500c605392ad3a6d315fafc481e899838f66
+  abhaygupta1266/boolq: 5c0b4bd428ee3cffd8ca0e1597ad81e67e8c8daf
+  abhaygupta1266/copa: 01c55211938d454b48223185c3ef3433d3b545ba
+  abhaygupta1266/multirc: 193ac073c56b142171dacfa73bd8b0cf6cb39f68
+  abhaygupta1266/sst-2: 2b6f0867d5190e8b2663617a3c2e48f58e2a5316
+  abhaygupta1266/wsc: 51c018e72f1e8c89b544e3698aad8ac9269cc06c
+
+installs:
+  - name: hate_speech
+    targets: {hate-speech-dataset: e3d2c1ff6261d9cc98507868d4ecb4883c25bfefbbaf20143f5f6949e49366d2}
+    sources:
+      - {github: Vicomtech/hate-speech-dataset, commit: b802137e8314c38a8d4faa965f9908d6c8e7a84d, folder: hate-speech-dataset}
+
+  - name: hate_speech_and_offensive_language
+    targets: {hate-speech-and-offensive-language: f9fb3aa12c016f6a75b7cce29fdf0afd2c2f5e0055db3bbcd17fad8c74e06f6c}
+    sources:
+      - {github: t-davidson/hate-speech-and-offensive-language, commit: cb50f7e9eb855a99abc51423bf40df0e26d6fe30, folder: hate-speech-and-offensive-language}
+
+  - name: enron_authorship_corpus
+    targets: {enron_authorship_corpus: 878ff1e1e0df31e14a52d3a38f85db83c8c72c3f47e6e2e8c5ad9acf40300504}
+    sources:
+      - {url: "https://prod-dcd-datasets-public-files-eu-west-1.s3.eu-west-1.amazonaws.com/f0527105-2774-423e-80ca-cc692b70b6cb", file: enron.zip, sha256: 283329db224a11190f3c955599ef8c87d917d81b6e724976d660073ef274df3e}
+    recipe: enron_authorship_corpus
+
+  - name: gede_essay_detection
+    targets: {gede_essay_detection: 33a53cdb5c9b59bd5b4da4755ef47206289eb26e371a381f9274af766227f12d}
+    sources:
+      - {hosted: gede_essay_detection/gede_essay_detection.tar.gz, sha256: 20cba9802226ddb82da710d5a14f63bdd14440060e314899e24ff5c4352a7d3a}
+    recipe: hosted_tar
+    recipe_args: {archive: gede_essay_detection/gede_essay_detection.tar.gz, into: .}
+
+  - name: fanfiction_retrieval
+    targets: {fanfiction_retrieval: 95f1e7e79c1b905efbe87ba6ab14683a0256b43490ebb70a85f32da167b3d010}
+    sources:
+      - {hosted: fanfiction_retrieval/fanfiction_retrieval.tar.gz, sha256: 6257920845979aca266bb7f2124f6883537d39e6ba5bcf4ae9769859c79c030c}
+    recipe: hosted_tar
+    recipe_args: {archive: fanfiction_retrieval/fanfiction_retrieval.tar.gz, into: fanfiction_retrieval}
+
+  - name: amazon_retrieval
+    targets: {amazon_retrieval: 26a8be80fa91d78fed402e45e8dde61f9f912c431c3358bcb4a26ec1e3e618f6}
+    sources:
+      - {hosted: amazon_retrieval/amazon_retrieval.tar.gz, sha256: 7bb002fd45b422f52a46d535e7522009de037e76adde5eeae4c633cf453fb850}
+    recipe: hosted_tar
+    recipe_args: {archive: amazon_retrieval/amazon_retrieval.tar.gz, into: amazon_retrieval}
+
+  - name: stackexchange_retrieval
+    targets: {stackexchange_retrieval: ea92298a5cf98257069ce090c9cf7fa94ee45d68387f7b33f0996c69c55a8e79}
+    sources:
+      - {hosted: stackexchange_retrieval/stackexchange_retrieval.tar.gz, sha256: 92822e8ce2a9e6fc4353b4e2f67f423f40619107882e13d020d4f5a596251326}
+    recipe: hosted_tar
+    recipe_args: {archive: stackexchange_retrieval/stackexchange_retrieval.tar.gz, into: stackexchange_retrieval}
+
+  - name: radiotalk
+    targets: {radiotalk: a5fa655e8f6424ad00e504ba29709e6816820ded6bd26e65901c143c2be0a2c5}
+    sources:
+      - {hosted: radiotalk/radiotalk.tar.gz, sha256: 0ab81baaa81f4806532410dffc8d0728a532bd0b59c75b8dba404d0559cf9146}
+    recipe: hosted_tar
+    recipe_args: {archive: radiotalk/radiotalk.tar.gz, into: radiotalk}
+
+  - name: graded_formality
+    targets: {graded_formality: 82785031433d60fdbf77d50f902aa5fbea5c711fc109e10cdbc9e1496d7e8839}
+    sources:
+      - {hosted: graded_formality/graded_formality_generated_gpt-5-mini.zip, sha256: f0ac37727c8f3953b91211fc2859685d1cb11938d9763363a504d3ac254287b0}
+    recipe: graded_formality
+
+  # One run reads the test split of MaoXun/AuthBench (pinned above) and writes
+  # all 10 languages. Only the raw JSONL files are written, not the configs.
+  - name: authbench
+    targets:
+      authbench_attribution_en: 20f06d9368c5f6bec2e071feeeb5d6f3d6a8652c5bcf32943f69abd24d84abd3
+      authbench_attribution_ru: 22a82f996361fe71ba19d0656ea63d64211b5617498e03b3daed05d89ce72c30
+      authbench_attribution_zh: 97bd7b72ac0dcee26e049223d122b113bbdb22c58e2f4d141721073832c9a534
+      authbench_attribution_ar: 09dad889fb8fff437eac5183803142ab2ca4f25faa8124dd291811e5ac7458eb
+      authbench_attribution_de: 52c23d4915fe6b277dcac28c6e3aee5fda5a583fffcd14c5c3c4f511c4ae617a
+      authbench_attribution_es: 93ac989043c97daefc6d0482be16bb8c7d3e729f6ef391628a74d8c4a57d90ec
+      authbench_attribution_ko: 02b53645263be8c1bd463fad0d417847cf9988b7da1dc67020daa6772e40dd20
+      authbench_attribution_fr: 96c0440e83b2b07f189c89c7d7d91dc19d5c9b2db638506a97fe86627ce944dd
+      authbench_attribution_ja: b0713d163082ef2e91291a1643d6c1d43f4283f541224f9ab3526cdc47e63684
+      authbench_attribution_hi: a82d3c55a3b59b127182954af3ba9ec36b31dae0a9b9970e5497d2fdb57482ce
+    sources: []
+    recipe: authbench
+
+  - name: stel
+    targets: {STEL: ff2ccfb0d8b03fc24152bc465c90cc37c17c81922608ed8a732b543bdbe01014}
+    sources:
+      - {github: nlpsoc/STEL, commit: e52f0521df53bd57c9ecafda16e7f2d6966a9993, folder: STEL, path: Data/STEL}
+
+  - name: onestop_english
+    targets: {OneStopEnglishCorpus: c1babe2fadd4910a72ddb40623c220c3e94eaeb1f09c387d4306b59a500fce00}
+    sources:
+      - {github: nishkalavallabhi/OneStopEnglishCorpus, commit: 37f8db3945cd2f3cc0caafe45674147b224349be, folder: OneStopEnglishCorpus}
+
+  - name: pan15_authorship_verification
+    targets: {pan15-authorship-verification-test-dataset2-2015-04-19: 0480ac3b00e5ba670b2c55d0ad9c7d575a97098e675374b88809c8d9c1e1f4db}
+    sources:
+      - {url: "https://zenodo.org/records/3737563/files/pan15-authorship-verification-test-and-training.zip", file: pan15.zip, sha256: a176519d59d388a08b7de2bfabccc5694f5c465c8afa9a8a79bef661345ad990}
+    recipe: pan15_authorship_verification
+
+  - name: pan14_authorship_verification
+    targets: {pan14-authorship-verification-test-2014-04-22: ab24a33822fd40428c58052ad4cfbd1373b3402bb100b8624b267c6ce0d27bba}
+    sources:
+      - {url: "https://zenodo.org/records/3716033/files/pan14-authorship-verification-test-and-training.zip", file: pan14.zip, sha256: be81dabb26b079520cb6ab0fccbffaa5cb4f2889620a7b091fc143889dd6a066}
+    recipe: pan14_authorship_verification
+
+  - name: pan13_authorship_verification
+    targets: {pan13-authorship-verification-test-corpus2-2013-05-29: 46fa90a0c27a9d0fb0f6a3ac36a23ff52fd32c8a7ef30d351c2a9dca8681c2eb}
+    sources:
+      - {url: "https://zenodo.org/records/3715999/files/pan13-authorship-verification-test-and-training.zip", file: pan13.zip, sha256: 7f46353b241b0fc20aa4107edf48593505985b45a933ffde4fab31fa3673dd6b}
+    recipe: pan13_authorship_verification
+
+  - name: pan20_authorship_verification
+    targets: {pan20-authorship-verification-test: a68d8c8edf146e6df8a4fbb9cfa48a4ebb41d518255a4190736348bc09948323}
+    sources:
+      - {url: "https://zenodo.org/records/5106099/files/pan20-authorship-verification-test.zip", file: pan20-authorship-verification-test.zip, sha256: 42eac9a5da9b0a679fe76d7778e5bb4e10108e00b8160cccb7e2baac20e87c36}
+    recipe: pan_authorship_verification_subsample
+    recipe_args: {folder: pan20-authorship-verification-test}
+
+  - name: pan21_authorship_verification
+    targets: {pan21-authorship-verification-test: 2b3591e49f23b0f3c848952d461bc28e524732d9141def8bf45a493bb76094e2}
+    sources:
+      - {url: "https://zenodo.org/records/5106099/files/pan21-authorship-verification-test.zip", file: pan21-authorship-verification-test.zip, sha256: 6709602f724e03852276f271e0dfb824f671f3c1226f85fd4ae9ca2dcb010232}
+    recipe: pan_authorship_verification_subsample
+    recipe_args: {folder: pan21-authorship-verification-test}
+
+  # The URLs name a commit, so the files cannot change.
+  - name: core
+    targets: {CORE-corpus: cc9b5051d7d629a45b8681d06787c9792d35938f5b9d9d810f0caa6e8f74096e}
+    sources:
+      - {url: "https://github.com/TurkuNLP/CORE-corpus/raw/b57dbdb5ebee4b2688fa94889a2cbdb341d86ee7/train.tsv.gz", file: CORE-corpus/train.tsv.gz, sha256: 6715944d0be46ca1bb0ab1d0acb3fd206440e18eb87c5a0b9f666fc0b43b15b3}
+      - {url: "https://github.com/TurkuNLP/CORE-corpus/raw/b57dbdb5ebee4b2688fa94889a2cbdb341d86ee7/dev.tsv.gz", file: CORE-corpus/dev.tsv.gz, sha256: 2a57492f815a4fa6ff9452cc9c6979041ca8a7529abb0d8257bdf467d918bc95}
+      - {url: "https://github.com/TurkuNLP/CORE-corpus/raw/b57dbdb5ebee4b2688fa94889a2cbdb341d86ee7/test.tsv.gz", file: CORE-corpus/test.tsv.gz, sha256: 8fb92b68ce0ec6ae33dfdee852467e81d05b3a287829088bb20c5edf75e2bec5}
+    recipe: gunzip_all
+    recipe_args: {folder: CORE-corpus}
+
+  - name: m4
+    targets: {M4: f14e80073cfdd87388a42e491a7e0c587d75d97af6be08824955bcd4b7f80ccd}
+    sources:
+      - {github: mbzuai-nlp/M4, commit: 628bf0fcb2e8c6b7ffa71fd1af6be413aced8f7d, folder: M4}
+
+  - name: detectrl
+    targets: {DetectRL: 5c66df89e4da0ec111b3fd7ee8b1bb3666e143566c8c5f830a54cfb6a6e97c76}
+    sources:
+      - {github: NLP2CT/DetectRL, commit: 3472f0ae3cc81133c821e901f6d5c8f79c60dd23, folder: DetectRL}
+
+  - name: pan24_generative_authorship_news
+    targets: {pan24-generative-authorship-news: ae37735ae3c29d28fa1c762db1e96d2e7f0315219c41eafa90be7cc38e27e0f6}
+    sources:
+      - {url: "https://zenodo.org/records/10718757/files/pan24-generative-authorship-news.zip", file: pan24.zip, sha256: eeed6249bf1e5c5abc427a3e2ef683a69888c4a911b13fc41d3b499e8f7f4526}
+    recipe: unzip
+    recipe_args: {archive: pan24.zip}
+
+  - name: pan18_style_change
+    targets: {pan18-style-change: 4232322d9ff6e5aa88129ebacb82f82bdfb3fbdea60240a2179405eddb56911d}
+    sources:
+      - {url: "https://zenodo.org/records/3746040/files/pan18-style-change-detection-validation-dataset-2018-01-31.zip", file: pan18.zip, sha256: 9ff8576afa49954c4b23e26231e5290de55b0b3662382b12436fc03a4fe2cbd4}
+    recipe: pan18_style_change
+
+  - name: pan22_style_change
+    targets: {pan22-style-change: 28efb61f342d7a3904b12151d96ff3deecf5ad31bdc2a5e8e5486b7f88fbdc5e}
+    sources:
+      - {url: "https://zenodo.org/records/6334245/files/pan22.zip", file: pan22.zip, sha256: 7549314213f6054a3a7547bca5d3a4740e62f5f1d90cffd707e7abb7ceb97f0b}
+    recipe: pan22_style_change
+
+  - name: pan23_style_change
+    targets: {pan23-style-change: cf980c0baaf01f74f70c247518a74db2cd0e7b3e992336dd571f40c12d535a6e}
+    sources:
+      - {url: "https://zenodo.org/records/7729178/files/pan23-multi-author-analysis.zip", file: pan23.zip, sha256: 4cad5e0a01b8f0c2562719f357e80e92f7ff7dd6bf3185a45a7a152d7d36ddb1}
+    recipe: pan23_style_change
+
+  - name: pan24_style_change
+    targets: {pan24-style-change: 13d2429f5848b6b5c1d8f47b3686569edaee946eb3a406f340928816af8941bf}
+    sources:
+      - {url: "https://zenodo.org/records/10677876/files/pan24-multi-author-analysis.zip", file: style-change.zip, sha256: d22275d3a753162e83535e572a2e39c90c7c89a83a40ff8f763bf97e901f638c}
+    recipe: style_change
+    recipe_args: {folder_in_zip: ., target: pan24-style-change}
+
+  - name: pan25_style_change
+    targets: {pan25-style-change: 6717233ac547d2279f45589cbdddc08cae11562969e6649ecfacc3a124ab23cd}
+    sources:
+      - {url: "https://zenodo.org/records/14891299/files/pan25-multi-author-analysis.zip", file: style-change.zip, sha256: fb9d3afcfb795baeb0191086e71796aa0c5ce377f12fd1ecc95d32f02afadbf6}
+    recipe: style_change
+    recipe_args: {folder_in_zip: ., target: pan25-style-change}
+
+  - name: pan26_style_change
+    targets: {pan26-style-change: 0f8289e1f0da9b3a07bc4237b524b85b8ebe5681958b8bb10d7ed9b6ca70b7b7}
+    sources:
+      - {url: "https://zenodo.org/records/19068843/files/mawsa26-pan-zenodo.zip", file: style-change.zip, sha256: 1b614acb263bf8948471ad207d27564e6f4697b55e787d2b1b9b1ee336a21677}
+    recipe: style_change
+    recipe_args: {folder_in_zip: mawsa26-pan-zenodo, target: pan26-style-change}
+
+  # Task 2, dev set only.
+  - name: pan25_generative_ai_detection_task2
+    targets: {pan25-generative-ai-detection-task2: e5dbea3b825535ea6e365099e56ab97a386f94a7a543746541877070655df396}
+    sources:
+      - {url: "https://zenodo.org/records/14966981/files/pan25-generative-ai-detection-task2-train.zip", file: pan25.zip, sha256: dcfef97c8ac1bbbf314a78652cee7424326aaff4bea9e2c4e6ccb9c9ed6837f8}
+    recipe: unzip_member
+    recipe_args: {archive: pan25.zip, member: dev.jsonl, into: pan25-generative-ai-detection-task2}
+
+  # Task 1, validation set only. The same data is used in 2025 and 2026.
+  - name: pan25_26_generative_ai_detection_task1
+    targets: {pan25-26-generative-ai-detection-task1: 92f83787154274abce9d66c59847ba8c047ca5c115ab13622d4e1e413bd86803}
+    sources:
+      - {url: "https://zenodo.org/records/14962653/files/pan25-generative-ai-detection-task1-train.zip", file: pan25.zip, sha256: f3b78a18ae49a16b757aa70258a26018854650f67fde0548dbd8f56d94693956}
+    recipe: unzip_member
+    recipe_args: {archive: pan25.zip, member: val.jsonl, into: pan25-26-generative-ai-detection-task1}
+
+  - name: pan18_cross_domain_authorship_attribution
+    targets: {pan18_cross_domain_authorship_attribution: 88c2d393ebbc66e9d6230282658daccaafacd8c85f871bcd4f5aaffe3a41f741}
+    sources:
+      - {url: "https://zenodo.org/records/3737849/files/pan18-cross-domain-authorship-attribution-dataset.zip", file: pan18.zip, sha256: 65bad94b8c6d12aa34863334c2d4eebc4ca5d83e8183f68d0c7c589448808101}
+    recipe: pan18_cross_domain_authorship_attribution
+
+  # Groenwold et al. 2020, AAVE/SAE parallel tweets.
+  - name: twitter_aave_sae
+    targets: {twitter_aave_sae: f137060fc7d113d8823b1bce60ab735f104603c619e64dc86c6b9c1b236f1184}
+    sources:
+      - {url: "https://aclanthology.org/attachments/2020.emnlp-main.473.OptionalSupplementaryMaterial.zip", file: twitter.zip, sha256: c42740213dd83e5e88cf93ae70cfd843d10a2aa34181f7369ed202e717e4d2f7}
+    recipe: twitter_aave_sae
+
+  # Xu et al. 2012, parallel Shakespeare.
+  - name: parallel_shakespeare
+    targets: {parallel_shakespeare: 8279fc9c94816b63a817d890d32f8f6f77e04ca6ef530127271d8124fcfc0f6e}
+    sources:
+      - {github: cocoxu/Shakespeare, commit: ced63d473620e0f301ff87fbe14bdd99d5d9b2c4, folder: shakespeare_repo, path: data/align/plays/merged}
+    recipe: parallel_shakespeare
+
+  # 8 verse-aligned public-domain English Bible translations.
+  - name: bible_versions
+    targets: {bible_versions: c82e30ffd19c6143f687788c4d4cf835b7c5ca08f125e19556d8771b54eebabc}
+    sources:
+      - {github: keithecarlson/StyleTransferBibleData, commit: 1c6c8eec242d496c40531d740cd0d57f5f195d05, folder: bible_versions, path: Data/Bibles}
+
+  # anc.org's certificate does not verify. The checksum protects the content.
+  - name: masc
+    targets: {MASC-3.0.0: c08340c9444a025ed291a6bd0494c680b3423752a1011d016b3327e1c7f0c941}
+    sources:
+      - {url: "https://www.anc.org/MASC/download/MASC-3.0.0.zip", file: masc.zip, sha256: 0b300d96016233c7c79b43559b477a6bb0ed16bb416d5c517eccb108a6228493, insecure: true}
+    recipe: unzip
+    recipe_args: {archive: masc.zip}
+
+  # URLs from ConvoKit's download_config.json.
+  - name: wikipedia_politeness
+    targets: {wikipedia-politeness-corpus: b45bb062a909c5499ced3ce8c62428fd3b7a640800f0859c6bb776cb0da35fa5}
+    sources:
+      - {url: "https://zissou.infosci.cornell.edu/convokit/datasets/wikipedia-politeness-corpus/wikipedia-politeness-corpus.zip", file: wikipedia-politeness-corpus.zip, sha256: 90ec6c2c6e05d064a805d2e4be4a8d442f370b31f0025798e8eaf62d0014ba48}
+    recipe: unzip
+    recipe_args: {archive: wikipedia-politeness-corpus.zip}
+
+  - name: stack_exchange_politeness
+    targets: {stack-exchange-politeness-corpus: 767dfc94bd48ebb89806d48dd9a95499ae22463a6e8d09d358f4bc80c0864a50}
+    sources:
+      - {url: "https://zissou.infosci.cornell.edu/convokit/datasets/stack-exchange-politeness-corpus/stack-exchange-politeness-corpus.zip", file: stack-exchange-politeness-corpus.zip, sha256: d5be7586c3f4224cffdb45cf87af17b5ad17c0ed4d2d5f6560bcb201703681a3}
+    recipe: unzip
+    recipe_args: {archive: stack-exchange-politeness-corpus.zip}
+
+  # Only the v2 stories of data_v2.zip are used.
+  - name: pastel
+    targets: {PASTEL: 25087e2556bf342888ea6d6fe0719a0e1871cf5535c8c790b465eed65552f50c}
+    sources:
+      - {github: dykang/PASTEL, commit: 7cb0b951fa9b50a8e6368135817f2f4736df03b1, folder: pastel_repo, path: data}
+    recipe: pastel
+
+  # Only the learner scripts (dataset/) are extracted.
+  - name: fce_l1
+    targets: {fce_l1: 5ffb6d143c22771085585e7a32e0a3159a2fe678762576003ec7e7c1134a204d}
+    sources:
+      - {url: "https://s3-eu-west-1.amazonaws.com/ilexir-website-media/fce-released-dataset.zip", file: fce.zip, sha256: 1d8caadac972cfbb03a9b04a1030b3f9bea8dd7f3486edada92458529b86f190}
+    recipe: fce_l1
+
+  - name: ceeces
+    targets: {ceeces: 5424d81afd0ba96c3bbdb8994938d855d3e550d1e1469897ac06bc12b53459ef}
+    sources:
+      - {url: "https://zenodo.org/records/6411789/files/CEECES1-metadata.txt", file: ceeces/CEECES1/CEECES1-metadata.txt, sha256: a81993abe30096d6eee979116a351b2fce7755f3338f082b2558b63337adf984}
+      - {url: "https://zenodo.org/records/6411789/files/CEECES-1.zip", file: CEECES-1.zip, sha256: 519c38725e3929c2de9a4cdc44c263cf69a734233c6a57758e7a233ad0c424ae}
+      - {url: "https://zenodo.org/records/5887101/files/CEECES2-metadata.txt", file: ceeces/CEECES2/CEECES2-metadata.txt, sha256: cad677703dedf75cdfe877297f1b38e159e063a7712fe63984a20a25ef65c014}
+      - {url: "https://zenodo.org/records/5887101/files/CEECES-2.zip", file: CEECES-2.zip, sha256: 5176defd08016488b11ef0912dc63184ec9c825c579b7272bc3bffb2325b29ae}
+    recipe: ceeces
+
+  # The text is PTB-tokenized on purpose. The URLs name a commit.
+  - name: styleptb
+    targets: {StylePTB: 9e0c86c75f3f74601eb945dc7d8c5f956d55923051a703981df4a762eb9380ec}
+    sources:
+      - {url: "https://raw.githubusercontent.com/lvyiwei1/StylePTB/0c24befeb80098307d7bdff6c5adaf04529fa36f/fulldata.h16", file: StylePTB/fulldata.h16, sha256: 20a1bb4b81a63f89764ffdd8021eb8af7bc6dc4badb790a154b97ff6328c59b4}
+      - {url: "https://raw.githubusercontent.com/lvyiwei1/StylePTB/0c24befeb80098307d7bdff6c5adaf04529fa36f/LICENSE", file: StylePTB/LICENSE, sha256: b679ce41bf8d2a9ba52af2745b6d51be22d7943facbc21db4b19a7c3cbfde31f}
+
+  - name: ewave
+    targets: {eWAVE: 353b73a264dfe54f9ee3fe64858380fa8837a9ed8a322f3a8542cfe9bdeec4bd}
+    sources:
+      - {url: "https://zenodo.org/api/records/17433568/files/cldf-datasets/ewave-v3.0.1.zip/content", file: ewave.zip, sha256: c8eb51da4182446fc8e669be19b2981336f050e6887edf7a88a49c805539c77d}
+    recipe: ewave
+
+  - name: probing_blog
+    targets: {probing/blog.jsonl: c4690cbb195443d78d7c5c052150efbbfa3392a98302736e93348e206b6fd32b}
+    sources:
+      - {hosted: probing/blog.jsonl, sha256: 947288fcc973ddb0c4d0731104d6e7f0b8c06a06f4b5d7c2a908a95308f9f155}
+
+  - name: probing_stackexchange
+    targets: {probing/stackexchange.jsonl: e96e5e2dc7a4724da7ed25ceba8b75729cb12e9fea4d9c55e0731c77083489b4}
+    sources:
+      - {hosted: probing/stackexchange.jsonl, sha256: eaa2f1db57b6c13768f5f73da0c5e34e46f8181d74a5efff53780a87f1750a04}
+
+  - name: probing_reddit
+    targets: {probing/reddit.jsonl: 2b4d04631890e651becd5c6f261afaeb199b876f7c984f2501280fd0f10b4f17}
+    sources:
+      - {hosted: probing/reddit.jsonl, sha256: 9cb3eb8da91442235dc2da8d92e918a6f4215a76907bad84d5fcf7df92b95042}
+
+  - name: probing_amazon
+    targets: {probing/amazon.jsonl: a60380f217de2656d8d9b946546d04389ea548be47dbf37253ae3438debe2571}
+    sources:
+      - {hosted: probing/amazon.jsonl, sha256: f160185e1f5554bb1e6d77d82166e8e59b9dde49ea4c53313808dcb3f0c29a5b}
+
+# Not scored by any v1 board. Installed only with `steb download --extras`.
+extras:
+  - name: charcnn_keras
+    targets: {CharCnn_Keras: 57a918e79aad177d74c23403455b03049c6e1d5674a68aab31bed02464d4f389}
+    sources:
+      - {github: mhjabreel/CharCnn_Keras, commit: 555590db4219b1243abb1918effd6a7425a2d75f, folder: CharCnn_Keras}
+
+  - name: jigsaw
+    targets: {jigsaw-toxic-comment-classification-challenge: 4f4a49922901dcb53dd4c1b3d8ce811545d29ec519fc3c1a110c981c3092ded8}
+    sources:
+      - {hosted: jigsaw-toxic-comment-classification-challenge/jigsaw-toxic-comment-classification-challenge.tar.gz, sha256: 195c33d02968db62eac7e72bbf00c77da99ea74d34e20ea8c89c1d6d261aca7e}
+    recipe: hosted_tar
+    recipe_args: {archive: jigsaw-toxic-comment-classification-challenge/jigsaw-toxic-comment-classification-challenge.tar.gz, into: .}
+
+  - name: probing_blog_small
+    targets: {probing/blog_small.jsonl: 5d10780a6bd19aeb801ee542820961dab20e951aa223b31c688477a643917073}
+    sources:
+      - {hosted: probing/blog_small.jsonl, sha256: 6573987ff95235ee7cd6cec22b542183622e60700c09d0b27da0c947e345ae8c}

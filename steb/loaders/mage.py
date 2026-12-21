@@ -3,6 +3,10 @@ from typing import Any, Dict, List
 
 from datasets import load_dataset
 
+from steb.downloads.manifest import hf_revision
+
+HF_PATH = "yaful/MAGE"
+
 
 def _extract_label(
     src: str,
@@ -56,7 +60,7 @@ def load_mage(
     domain = os.path.basename(data_dir)
     prefix = domain + "_"
 
-    ds = load_dataset("yaful/MAGE", split="test")
+    ds = load_dataset(HF_PATH, split="test", revision=hf_revision(HF_PATH))
 
     records: List[Dict[str, Any]] = []
     for row in ds:

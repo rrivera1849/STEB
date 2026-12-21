@@ -7,6 +7,7 @@ from termcolor import colored
 
 from steb import evaluate, preview, get_all_datasets, get_model, get_supported_datasets
 from steb.cli.check import create_check_parser, run_check_command
+from steb.cli.download import create_download_parser, run_download_command
 from steb.cli.score import create_score_parser, get_model_folder_name, run_score_command
 from steb.core import MODEL_TYPES
 from steb.models.loading import RemoteCodeError
@@ -15,7 +16,7 @@ from steb.utils import RESULTS_DIR
 from steb.validation import validate_all_configs
 
 DEFAULT_PRESET = "benchmark"
-UTILITY_SUBCOMMANDS = {"validate", "new-dataset", "preview", "check", "score"}
+UTILITY_SUBCOMMANDS = {"validate", "new-dataset", "preview", "check", "score", "download"}
 TASK_SUBCOMMANDS = {
     "all",
     "clustering",
@@ -426,6 +427,9 @@ def main():
 
     if len(sys.argv) >= 2 and sys.argv[1] == "score":
         sys.exit(run_score_command(create_score_parser().parse_args()))
+
+    if len(sys.argv) >= 2 and sys.argv[1] == "download":
+        sys.exit(run_download_command(create_download_parser().parse_args()))
 
     # If the first positional is not a known subcommand (and not a flag),
     # treat it as a model name and default to the benchmark preset. This

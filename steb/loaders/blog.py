@@ -3,6 +3,10 @@ from typing import Any, Dict, List
 
 from datasets import load_dataset
 
+from steb.downloads.manifest import hf_revision
+
+HF_PATH = "barilan/blog_authorship_corpus"
+
 
 def _age_bucket(
     age: int,
@@ -54,8 +58,9 @@ def load_blog(
         )
 
     ds = load_dataset(
-        "barilan/blog_authorship_corpus",
+        HF_PATH,
         split="validation",
+        revision=hf_revision(HF_PATH),
         trust_remote_code=True,
     )
 

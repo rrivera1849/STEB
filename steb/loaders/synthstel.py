@@ -3,6 +3,10 @@ from typing import Any, Dict, List, Optional
 
 from datasets import load_dataset
 
+from steb.downloads.manifest import hf_revision
+
+HF_PATH = "StyleDistance/synthstel"
+
 
 def synthstel_record_handler(example: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """
@@ -111,7 +115,7 @@ def load_synthstel(
 
     # Load both upstream splits and concatenate.
     # All 40 features x (90 train + 10 test) = 4000 pairs
-    ds = load_dataset("StyleDistance/synthstel", split="train+test")
+    ds = load_dataset(HF_PATH, split="train+test", revision=hf_revision(HF_PATH))
 
     records: List[Dict[str, Any]] = []
     for example in ds:

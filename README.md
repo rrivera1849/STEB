@@ -14,20 +14,20 @@ cd STEB
 python3 -m venv venv  # Python 3.11 or newer
 source venv/bin/activate
 pip install -e .
-./download_datasets.sh
+steb download
 ```
 
-The `download_datasets.sh` script uses Python packages declared in `requirements.txt`, so the venv must be active when running it. It also needs `git`, `curl` and `unzip`, and about 7 GB of disk space.
+`steb download` gets every dataset of the current benchmark version (v1) from its original source, pinned to the exact version the benchmark was scored on: a checksum for each downloaded file, a commit for each GitHub repository and a revision for each Hugging Face dataset. Each dataset is checked against its pinned hash before it is kept, so a source that has changed is reported instead of silently giving other data. The list is in [`steb/downloads/manifests/v1.yaml`](steb/downloads/manifests/v1.yaml). It needs `git` and about 7 GB of disk space, and saves to `~/.local/share/steb/raw_datasets` by default.
 
-Most datasets come from their original sources. The rest come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums. While that repository is private, log in first with an account that can read it (`hf auth login`).
+Datasets we built ourselves come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums. While that repository is private, log in first with an account that can read it (`hf auth login`).
 
-If a download fails, the script continues with the other datasets, lists what is missing at the end and exits with status 1. Run it again to retry only the missing datasets. Use `--purge` to delete everything in the output directory, including files you added yourself, and download it again.
+If a download fails, the command continues with the other datasets, lists what is missing at the end and exits with status 1. Run it again to retry only the missing datasets. `steb download --verify` checks what is already downloaded, `--only <name>` limits the download to some datasets, and `--purge` deletes everything in the output directory, including files you added yourself, and downloads it again. `./download_datasets.sh` still works and runs `steb download`.
 
-To download to a non-default location, pass the target directory as an argument. You then need to tell STEB where to look, either via the `STEB_RAW_DATASETS_DIR` environment variable or via `config.ini` (see [Configuration](#configuration)):
+To use another location, tell STEB where to look, either via the `STEB_RAW_DATASETS_DIR` environment variable or via `config.ini` (see [Configuration](#configuration)). `steb download` then saves there too:
 
 ```bash
-./download_datasets.sh /path/to/raw_datasets
 export STEB_RAW_DATASETS_DIR=/path/to/raw_datasets
+steb download
 ```
 
 ## Quick Start
@@ -94,7 +94,7 @@ STEB resolves four directory paths from environment variables, a `config.ini` fi
 
 | Variable | `config.ini` key | Default | Description |
 |---|---|---|---|
-| `STEB_RAW_DATASETS_DIR` | `raw_datasets_dir` | `./raw_datasets` | Raw downloaded datasets |
+| `STEB_RAW_DATASETS_DIR` | `raw_datasets_dir` | `~/.local/share/steb/raw_datasets` | Raw downloaded datasets |
 | `STEB_RESULTS_DIR` | `results_dir` | `./results` | Evaluation results |
 | `STEB_PROCESSED_DATA_DIR` | `processed_dataset_dir` | `~/.local/share/steb/processed_datasets` | Processed dataset cache |
 

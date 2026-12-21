@@ -22,11 +22,11 @@ pip install -e .
 ## 2. Download the data
 
 ```bash
-./download_datasets.sh
+steb download
 ```
 
 Some files come from a private Hugging Face repository; see [Getting Started](getting-started.md#downloading-datasets) for the login step and for how failed downloads are retried.
-Hugging Face datasets are downloaded on first use.
+Hugging Face datasets are downloaded on first use, at pinned revisions.
 
 ## 3. Check your model
 
@@ -185,7 +185,7 @@ Run them again with `--preset shared-task`.
 
 **`steb score` lists runs "whose data differ from the reference".**
 The run evaluated other texts or classes than the boards expect, and the line shows how many were expected and found.
-Download that dataset again (`./download_datasets.sh`), then run it again without the processed-data cache:
+Check it with `steb download --verify --only <name>`, delete its folder if it differs and run `steb download` again, then run it again without the processed-data cache:
 
 ```bash
 steb "<org/your-model>" --preset shared-task --dataset <name> --force-reload --force-rerun --output-folder my_results

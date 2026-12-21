@@ -3,9 +3,21 @@ import json
 import shutil
 import tempfile
 import unittest
+from unittest import mock
+
+from steb import dataset_loader
 from steb.core import evaluate, get_model
 
+# The dummy data is not in git: it lives in raw_datasets/ of a local checkout.
+REPO_RAW_DATASETS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "raw_datasets")
+
+
 class TestRetrieval(unittest.TestCase):
+    @unittest.skipUnless(
+        os.path.isdir(os.path.join(REPO_RAW_DATASETS_DIR, "dummy_retrieval")),
+        "raw_datasets/dummy_retrieval is not in this checkout",
+    )
+    @mock.patch.object(dataset_loader, "RAW_DATASETS_DIR", REPO_RAW_DATASETS_DIR)
     def test_retrieval_dummy(self):
         model_name = "rrivera1849/LUAR-MUD"
         dataset = "dummy_retrieval"

@@ -1,22 +1,14 @@
-"""Tests of the download scripts. They use local files and no network."""
+"""Tests of scripts/download_lib.sh (used by download_results.sh). They use local files and no network."""
 import os
 import shutil
 import subprocess
-import sys
 import tarfile
 from pathlib import Path
 from typing import List, Optional
 
 import pytest
-import requests
-from huggingface_hub.errors import EntryNotFoundError, RepositoryNotFoundError
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO_ROOT / "scripts"))
-
-import fetch_hosted_file
-
-HELLO_SHA256 = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
 
 
 def run_sh(
@@ -170,28 +162,6 @@ def test_only_missing_targets_of_a_group_are_installed(tmp_path):
     assert (out / "b" / "file").read_text() == "new\n"
 
 
-def test_download_datasets_reports_everything_when_offline(tmp_path):
-    out = tmp_path / "out"
-    log = tmp_path / "calls.log"
-    write_stubs(tmp_path / "bin", ["curl", "git", "python3"], log)
-    script = str(REPO_ROOT / "download_datasets.sh")
-
-    failed = run_sh([script, str(out)], path=tmp_path / "bin")
-    assert failed.returncode == 1
-    missing = [line[4:] for line in failed.stdout.splitlines() if line.startswith("  - ")]
-    assert {"STEL", "M4", "eWAVE", "authbench_attribution_hi", "probing/blog.jsonl"} <= set(missing)
-    assert os.listdir(out) == []
-
-    # With every dataset in place, nothing is downloaded.
-    for target in missing:
-        (out / target).parent.mkdir(exist_ok=True)
-        (out / target).write_text("present")
-    log.unlink()
-    skipped = run_sh([script, str(out)], path=tmp_path / "bin")
-    assert skipped.returncode == 0, skipped.stdout
-    assert not log.exists()
-
-
 def test_download_results(tmp_path):
     (tmp_path / "results").mkdir()
     (tmp_path / "results" / "metrics.json").write_text("{}")
@@ -210,63 +180,6 @@ def test_download_results(tmp_path):
     recovered = run_sh([script, str(out)], path=tmp_path / "bin")
     assert recovered.returncode == 0, recovered.stdout
     assert os.listdir(out) == ["metrics.json"]
-
-
-def fake_download(content: str):
-    """
-    Builds a replacement for hf_hub_download that writes fixed content.
-
-    Args:
-        content: What to write to the file.
-
-    Returns:
-        A function with the same call signature as used by the script.
-    """
-    def download(repo_id: str, path: str, repo_type: str, revision: str, local_dir: str) -> str:
-        assert repo_type == "dataset"
-        assert len(revision) == 40  # pinned to a full commit hash
-        local_path = Path(local_dir) / path
-        local_path.parent.mkdir(parents=True, exist_ok=True)
-        local_path.write_text(content)
-        return str(local_path)
-    return download
-
-
-def test_hosted_file_with_matching_checksum(tmp_path, monkeypatch):
-    monkeypatch.setattr(fetch_hosted_file, "hf_hub_download", fake_download("hello"))
-    fetch_hosted_file.fetch_hosted_file("data/file.txt", HELLO_SHA256, str(tmp_path))
-    assert (tmp_path / "data" / "file.txt").read_text() == "hello"
-
-
-def test_hosted_file_with_checksum_mismatch(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr(fetch_hosted_file, "hf_hub_download", fake_download("corrupted"))
-    monkeypatch.setattr(sys, "argv", ["fetch", "data/file.txt", HELLO_SHA256, str(tmp_path)])
-    assert fetch_hosted_file.main() == 1
-    assert "checksum mismatch for data/file.txt" in capsys.readouterr().err
-    assert not (tmp_path / "data" / "file.txt").exists()
-
-
-@pytest.mark.parametrize(
-    "error_class, status_code, exit_status, explains_login",
-    [
-        (RepositoryNotFoundError, 401, fetch_hosted_file.NO_RETRY_STATUS, True),
-        (RepositoryNotFoundError, 404, fetch_hosted_file.NO_RETRY_STATUS, True),
-        (EntryNotFoundError, 404, 1, False),
-    ],
-)
-def test_only_missing_access_explains_the_login(
-    tmp_path, monkeypatch, capsys, error_class, status_code, exit_status, explains_login,
-):
-    response = requests.Response()
-    response.status_code = status_code
-
-    def fail(*args, **kwargs):
-        raise error_class(f"{status_code} Client Error", response=response)
-
-    monkeypatch.setattr(fetch_hosted_file, "hf_hub_download", fail)
-    monkeypatch.setattr(sys, "argv", ["fetch", "data/file.txt", HELLO_SHA256, str(tmp_path)])
-    assert fetch_hosted_file.main() == exit_status
-    assert ("hf auth login" in capsys.readouterr().err) == explains_login
 
 
 def test_access_denied_is_not_retried(tmp_path):
