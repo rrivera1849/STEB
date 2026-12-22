@@ -1,0 +1,357 @@
+"""
+Shared-task submissions: one JSON file per model.
+
+A submission file holds who submits which model (at an exact commit), and the
+score records of its runs in the ``scores.jsonl`` format, each with the
+fingerprint of the data it evaluated. That is all that scoring needs, so the
+organizers can check a submission and add it to the leaderboard from the file
+alone. ``steb submit`` builds the file and opens a pull request with it on
+``steb-benchmark/steb-results``, under ``submissions/<version>/<user>/<name>.json``.
+"""
+import json
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version as package_version
+from pathlib import Path
+from typing import Any, Dict, List, Sequence, Tuple, Union
+
+from huggingface_hub import CommitOperationAdd, HfApi
+
+from .fingerprint import is_fingerprint
+from .scoring import (
+    BoardResult,
+    get_board_path,
+    get_data_reference_path,
+    load_boards,
+    load_data_reference,
+    score_models,
+)
+from .scoring.collect import RECORD_FIELDS, _is_valid_score
+
+SUBMISSION_FORMAT = 1
+SUBMISSIONS_REPO_ID = "steb-benchmark/steb-results"
+SUBMISSIONS_FOLDER = "submissions"
+TRACKS = ("applications", "linguistic", "both")
+
+# Every text field of a submission file and the pattern it must match in full.
+# Names end up in file paths and on the leaderboard page, so they are restricted.
+NAME_PATTERN = r"[A-Za-z0-9][A-Za-z0-9._-]{0,95}"
+FIELD_PATTERNS: Dict[str, str] = {
+    "name": NAME_PATTERN,
+    "hf_id": rf"{NAME_PATTERN}/{NAME_PATTERN}",
+    "revision": r"[0-9a-f]{40}",
+    "team": r"(?=.*\S)[^\r\n]{1,100}",
+    "track": "|".join(TRACKS),
+    "training_data": r"(?s)(?=.*\S).{1,2000}",
+    "run_command": r"(?=.*\S)[^\r\n]{1,1000}",
+    "submitted_by": NAME_PATTERN,
+    "version": r"[A-Za-z0-9]+",
+}
+
+
+@dataclass
+class SubmissionCheck:
+    """
+    The outcome of checking a submission.
+
+    Attributes:
+        errors: Why the submission cannot be accepted. Empty if it can.
+        warnings: What the submitter should know, but does not block it.
+        results: Board id to the model's result, empty if the file is malformed.
+    """
+
+    errors: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+    results: Dict[str, BoardResult] = field(default_factory=dict)
+
+
+def build_submission(
+    records: Sequence[Dict[str, Any]],
+    details: Dict[str, str],
+) -> Dict[str, Any]:
+    """
+    Builds the content of a submission file.
+
+    Args:
+        records: The model's score records, from ``collect_scores``.
+        details: A value for every field of ``FIELD_PATTERNS``.
+
+    Returns:
+        The submission. Its records carry the submission's name as model name.
+    """
+    return {
+        "format": SUBMISSION_FORMAT,
+        **{name: details[name] for name in FIELD_PATTERNS},
+        "steb_version": get_steb_version(),
+        "submitted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "records": [{**record, "model": details["name"]} for record in records],
+    }
+
+
+def check_submission(
+    submission: Any,
+) -> SubmissionCheck:
+    """
+    Checks a submission as the organizers do, from its content alone.
+
+    A run on data other than the reference is an error, because it looks
+    complete but does not count. An incomplete board is a warning, unless no
+    board is complete.
+
+    Args:
+        submission: The content of a submission file.
+
+    Returns:
+        The errors, the warnings and the board results.
+    """
+    check = SubmissionCheck(errors=find_format_errors(submission))
+    if check.errors:
+        return check
+
+    try:
+        boards = load_boards(get_board_path(submission["version"]))
+        reference = load_data_reference(get_data_reference_path(submission["version"])) or {}
+    except ValueError as error:
+        check.errors.append(str(error))
+        return check
+    check.results = score_models(submission["records"], boards, data_reference=reference)[submission["name"]]
+
+    differing = sorted({f"{m.entry.dataset} {m.entry.task}" for r in check.results.values() for m in r.data_mismatched})
+    if differing:
+        check.errors.append(
+            f"{len(differing)} run(s) evaluated other data than the reference: {shorten(differing)}. "
+            "Run `steb score` for how to fix them."
+        )
+    incomplete = [board_id for board_id, result in check.results.items() if result.score is None]
+    if len(incomplete) == len(check.results):
+        check.errors.append("No board is complete, so the model would not be ranked anywhere. Run `steb score` for what is missing.")
+    elif incomplete:
+        check.warnings.append(f"Not complete on {len(incomplete)} board(s), so not ranked there: {', '.join(incomplete)}.")
+    unverified = sorted({f"{e.dataset} {e.task}" for r in check.results.values() for e in r.unverified})
+    if unverified:
+        check.warnings.append(f"The data of {len(unverified)} run(s) cannot be checked: {shorten(unverified)}.")
+    return check
+
+
+def find_format_errors(
+    submission: Any,
+) -> List[str]:
+    """
+    Finds what is malformed in a submission.
+
+    Args:
+        submission: The content of a submission file.
+
+    Returns:
+        The errors, empty if it is well formed.
+    """
+    if not isinstance(submission, dict) or submission.get("format") != SUBMISSION_FORMAT:
+        return [f"Not a submission file of format {SUBMISSION_FORMAT}."]
+    errors = [
+        f"'{name}' is missing or not valid: {submission.get(name)!r}."
+        for name, pattern in FIELD_PATTERNS.items()
+        if not isinstance(submission.get(name), str) or not re.fullmatch(pattern, submission[name])
+    ]
+    records = submission.get("records")
+    if not isinstance(records, list) or not records:
+        return errors + ["It has no results."]
+
+    seen = set()
+    for i, record in enumerate(records):
+        if not is_valid_record(record, submission.get("name")):
+            errors.append(f"Result #{i} is malformed.")
+            continue
+        key = (record["dataset"], record["task"])
+        if key in seen:
+            errors.append(f"Result #{i} repeats {' '.join(key)}.")
+        seen.add(key)
+    return errors
+
+
+def is_valid_record(
+    record: Any,
+    name: Any,
+) -> bool:
+    """
+    Checks the shape of one score record.
+
+    Args:
+        record: The record.
+        name: The model name it must have.
+
+    Returns:
+        True if it can be scored.
+    """
+    return (
+        isinstance(record, dict)
+        and all(key in record for key in RECORD_FIELDS)
+        and record["model"] == name
+        and all(isinstance(record[key], str) for key in ("dataset", "task", "episode_config"))
+        and isinstance(record["metrics"], dict)
+        and all(_is_valid_score(value) for value in record["metrics"].values())
+        and ("data" not in record or is_fingerprint(record["data"]))
+    )
+
+
+def load_submissions(
+    folder: Union[str, Path],
+    version: str,
+) -> List[Dict[str, Any]]:
+    """
+    Reads and checks every submission of a board version.
+
+    Args:
+        folder: The ``submissions`` folder of ``steb-benchmark/steb-results``.
+        version: The board version.
+
+    Returns:
+        The submissions, sorted by path.
+
+    Raises:
+        ValueError: If a submission has errors, is for another version, is
+            not at the path of its submitter, or has the name of an earlier one.
+    """
+    submissions: List[Dict[str, Any]] = []
+    for path in sorted((Path(folder) / version).glob("*/*.json")):
+        submission = read_submission(path)
+        errors = check_submission(submission).errors
+        if errors:
+            raise ValueError(f"{path}: {' '.join(errors)}")
+        if submission["version"] != version:
+            raise ValueError(f"{path}: it is for {submission['version']}, not {version}.")
+        if not path.as_posix().endswith(get_path_in_repo(submission)):
+            raise ValueError(f"{path}: it belongs at {get_path_in_repo(submission)}.")
+        if submission["name"] in {other["name"] for other in submissions}:
+            raise ValueError(f"{path}: another submission is also named {submission['name']}.")
+        submissions.append(submission)
+    return submissions
+
+
+def read_submission(
+    path: Union[str, Path],
+) -> Any:
+    """
+    Reads a submission file.
+
+    Args:
+        path: The file.
+
+    Returns:
+        Its content, not checked.
+
+    Raises:
+        ValueError: If it is not JSON.
+    """
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except ValueError as error:
+        raise ValueError(f"{path} is not a JSON file: {error}") from error
+
+
+def write_submission(
+    submission: Dict[str, Any],
+    path: Union[str, Path],
+) -> None:
+    """
+    Writes a submission file.
+
+    Args:
+        submission: The submission.
+        path: The file to write.
+    """
+    text = json.dumps(submission, indent=1, ensure_ascii=False, allow_nan=False)
+    Path(path).write_text(text + "\n", encoding="utf-8")
+
+
+def open_pull_request(
+    submission: Dict[str, Any],
+    path: Union[str, Path],
+    api: HfApi,
+) -> str:
+    """
+    Opens a pull request that adds a submission file to the results repository.
+
+    Args:
+        submission: The submission.
+        path: The file, as written by ``write_submission``.
+        api: The Hugging Face client.
+
+    Returns:
+        The URL of the pull request.
+    """
+    commit = api.create_commit(
+        repo_id=SUBMISSIONS_REPO_ID,
+        repo_type="dataset",
+        operations=[CommitOperationAdd(path_in_repo=get_path_in_repo(submission), path_or_fileobj=str(path))],
+        commit_message=f"Submit {submission['name']} ({submission['team']})",
+        commit_description=f"Model: {submission['hf_id']} at {submission['revision']}\n\nTrack: {submission['track']}",
+        create_pr=True,
+    )
+    return commit.pr_url
+
+
+def get_path_in_repo(
+    submission: Dict[str, Any],
+) -> str:
+    """
+    Returns where a submission is stored in the results repository.
+
+    Args:
+        submission: The submission.
+
+    Returns:
+        The path. Submitting the same name again replaces the file.
+    """
+    return f"{SUBMISSIONS_FOLDER}/{submission['version']}/{submission['submitted_by']}/{submission['name']}.json"
+
+
+def resolve_model(
+    hf_id: str,
+    revision: str,
+    api: HfApi,
+) -> Tuple[str, bool]:
+    """
+    Resolves a model's revision to the commit it points to now.
+
+    Args:
+        hf_id: The model's Hub id.
+        revision: A branch, tag or commit.
+        api: The Hugging Face client.
+
+    Returns:
+        The full commit hash, and whether the model is private.
+    """
+    info = api.model_info(hf_id, revision=revision)
+    return info.sha, bool(info.private)
+
+
+def get_steb_version() -> str:
+    """
+    Returns the version of the installed STEB package.
+
+    Returns:
+        The version, or ``unknown`` when STEB runs from a folder that is not installed.
+    """
+    try:
+        return package_version("steb")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+def shorten(
+    names: Sequence[str],
+    shown: int = 5,
+) -> str:
+    """
+    Joins names, keeping only the first few.
+
+    Args:
+        names: The names.
+        shown: How many to keep.
+
+    Returns:
+        E.g. ``a, b, c, d, e and 3 more``.
+    """
+    more = len(names) - shown
+    return ", ".join(names[:shown]) + (f" and {more} more" if more > 0 else "")

@@ -13,6 +13,7 @@ value on every board entry. All numbers are unrounded and times 100.
 Usage:
     python scripts/build_leaderboard_data.py --scores scores_v1.jsonl --version v1
     python scripts/build_leaderboard_data.py --scores scores_paper.jsonl --version paper
+    python scripts/build_leaderboard_data.py --scores scores_v1.jsonl --version v1 --submissions submissions
     python scripts/build_leaderboard_data.py --scores scores_v1.jsonl --version v1 --debug
 """
 import argparse
@@ -26,6 +27,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from tqdm import tqdm
 
 from steb.scoring import Board, BoardEntry, BoardResult, get_board_path, load_boards, read_scores, score_models
+from steb.submission import load_submissions
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODELS_FILE = REPO_ROOT / "scripts" / "models_all.txt"
@@ -35,6 +37,8 @@ DEFAULT_OUTPUT_DIR = REPO_ROOT / "leaderboard" / "data"
 JS_GLOBAL = "STEB_LEADERBOARD_DATA"
 
 DEBUG_MODELS = 3
+
+SUBMISSION_CATEGORY = "Shared task submission"
 
 # Maps aggregation -> entry fields that name the columns shown next to the score.
 COLUMN_FIELDS: Dict[str, Tuple[str, ...]] = {
@@ -58,6 +62,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--scores", type=Path, required=True, help="Tidy scores.jsonl file.")
     parser.add_argument("--version", required=True, help="Board version shipped with STEB, e.g. v1 or paper.")
+    parser.add_argument(
+        "--submissions",
+        type=Path,
+        default=None,
+        help="Folder of merged shared-task submissions to add, laid out as <version>/<user>/<name>.json.",
+    )
     parser.add_argument(
         "--models-file",
         type=Path,
@@ -95,11 +105,15 @@ def main() -> None:
         records = [record for record in records if record["model"] in kept]
         print(f"[debug] {len(records)} records of {kept}")
 
+    model_info = read_model_info(args.models_file)
+    if args.submissions:
+        records, model_info = add_submissions(records, model_info, load_submissions(args.submissions, args.version))
+
     payload = build_payload(
         records,
         load_boards(board_path),
         version=args.version,
-        model_info=read_model_info(args.models_file),
+        model_info=model_info,
         frozen_date=args.frozen_date or get_frozen_date(board_path),
         scores_file=args.scores.name,
         progress_bar=True,
@@ -109,6 +123,41 @@ def main() -> None:
 
     write_payload(payload, output)
     print(f"Wrote {output} and {output.with_suffix('.js')} ({len(payload['models'])} models, {len(payload['boards'])} boards).")
+
+
+def add_submissions(
+    records: Sequence[Dict[str, Any]],
+    model_info: Dict[str, Dict[str, Optional[str]]],
+    submissions: Sequence[Dict[str, Any]],
+) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Optional[str]]]]:
+    """
+    Adds shared-task submissions to the baselines.
+
+    Args:
+        records: The score records of the baselines.
+        model_info: From ``read_model_info``.
+        submissions: From ``steb.submission.load_submissions``.
+
+    Returns:
+        The records and the model info, with the submissions added. Each links
+        to the commit that was submitted.
+
+    Raises:
+        ValueError: If a submission has the name of a baseline.
+    """
+    taken = {record["model"] for record in records}
+    clashes = sorted(s["name"] for s in submissions if s["name"] in taken)
+    if clashes:
+        raise ValueError(f"Submissions named like a model that is already on the leaderboard: {clashes}.")
+    all_records = [*records, *(record for s in submissions for record in s["records"])]
+    submitted_info = {
+        s["name"]: {
+            "url": f"https://huggingface.co/{s['hf_id']}/tree/{s['revision']}",
+            "category": SUBMISSION_CATEGORY,
+        }
+        for s in submissions
+    }
+    return all_records, {**model_info, **submitted_info}
 
 
 def build_payload(

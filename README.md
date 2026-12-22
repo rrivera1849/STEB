@@ -125,7 +125,7 @@ For the full reference — CLI flags, task descriptions, supported model types, 
 
 ## Submitting your model
 
-**Shared task participants:** see the [Shared Task Walkthrough](docs/shared-task.md), which uses `steb check <model>`, `steb <model> --preset shared-task` and `steb score` to check, run and score a model locally.
+**Shared task participants:** see the [Shared Task Walkthrough](docs/shared-task.md), which uses `steb check <model>`, `steb <model> --preset shared-task` and `steb score` to check, run and score a model locally, and `steb submit` to submit it. The steps below are only for the public leaderboard.
 
 
 To get your model on the [public leaderboard](https://rrivera1849.github.io/STEB/leaderboard/), the short version is:

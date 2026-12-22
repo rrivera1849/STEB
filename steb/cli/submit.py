@@ -1,0 +1,249 @@
+"""``steb submit``: submits a model's results to the shared task.
+
+Checks the results as ``steb score`` does, packs them into one JSON file, and
+opens a pull request with it on Hugging Face. See ``steb/submission.py``.
+"""
+import argparse
+import re
+import sys
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from huggingface_hub import HfApi
+from huggingface_hub.errors import HfHubHTTPError, LocalTokenNotFoundError, RepositoryNotFoundError
+from requests.exceptions import RequestException
+from termcolor import colored
+
+from steb.cli.score import DEFAULT_VERSION, find_token_cap_runs, format_score, get_model_folder_name
+from steb.scoring import collect_scores, get_board_path, load_boards
+from steb.submission import (
+    FIELD_PATTERNS,
+    SUBMISSIONS_REPO_ID,
+    TRACKS,
+    SubmissionCheck,
+    build_submission,
+    check_submission,
+    open_pull_request,
+    read_submission,
+    resolve_model,
+    write_submission,
+)
+from steb.utils import RESULTS_DIR
+
+# Asked for on the terminal when the option is not given.
+QUESTIONS: Dict[str, str] = {
+    "team": "Team name",
+    "track": f"Track ({', '.join(TRACKS)})",
+    "training_data": "Training data (one line, e.g. dataset names)",
+}
+
+
+def run_submit_command(
+    args: argparse.Namespace,
+) -> int:
+    """
+    Runs ``steb submit``.
+
+    Args:
+        args: Parsed arguments, see ``create_submit_parser``.
+
+    Returns:
+        The exit code: 0 if the submission is fine (and, unless it was only
+        checked, sent), else 1.
+    """
+    try:
+        if args.check:
+            submission = read_submission(args.check)
+            return 1 if print_check(submission, check_submission(submission)).errors else 0
+        return submit(args)
+    except (EOFError, KeyboardInterrupt):
+        return fail("Cancelled, nothing was submitted.")
+    except (ValueError, OSError) as error:
+        # Hugging Face and network errors are OSErrors.
+        return fail(describe_error(error))
+
+
+def submit(
+    args: argparse.Namespace,
+) -> int:
+    """
+    Builds, checks and sends a submission.
+
+    Args:
+        args: The parsed arguments.
+
+    Returns:
+        The exit code.
+    """
+    if not args.model:
+        return fail("Give the model's Hugging Face id with --model <org/model>.")
+    api = HfApi()
+    folder = get_model_folder_name(args.model)
+    boards = load_boards(get_board_path(args.version))
+    records = collect_scores([args.results_dir], models=[folder], boards=boards, progress_bar=args.debug)
+    if not records:
+        return fail(f"No results of {folder} in {args.results_dir}.")
+    if args.debug:
+        for record in records:
+            print(f"[debug] {record['dataset']} {record['task']} {record['episode_config']}: {record['metrics']}")
+
+    user = api.whoami()["name"]
+    revision, is_private = resolve_model(args.model, args.revision or "main", api)
+    if not args.revision:
+        print(colored(f"No --revision given, so submitting the current commit of {args.model}: {revision}", "yellow"))
+    if is_private:
+        print(colored(f"{args.model} is private, so the organizers cannot rerun it. Make it public before the deadline.", "yellow"))
+
+    details = {
+        "name": args.name or folder,
+        "hf_id": args.model,
+        "revision": revision,
+        "run_command": args.run_command or f'steb "{args.model}" --preset shared-task --revision {revision}',
+        "submitted_by": user,
+        "version": args.version,
+        **{name: getattr(args, name) or ask(name) for name in QUESTIONS},
+    }
+    submission = build_submission(records, details)
+    check = print_check(submission, check_submission(submission))
+    for warning in find_token_cap_runs([args.results_dir], [folder]):
+        print(colored(warning, "yellow"))
+    if check.errors:
+        return fail("Nothing was submitted.")
+
+    output = Path(args.output or f"{submission['name']}.submission.json")
+    write_submission(submission, output)
+    print(f"\nWrote {output} ({output.stat().st_size / 1024:.0f} KB).")
+    if args.dry_run:
+        print("Dry run, so nothing was submitted.")
+        return 0
+
+    print(f"This opens a pull request on {SUBMISSIONS_REPO_ID}. Everything shown above will be visible to anyone who can see that repository.")
+    if not args.yes and input("Submit? [y/N] ").strip().lower() not in ("y", "yes"):
+        return fail("Cancelled, nothing was submitted.")
+    print(colored(f"Submitted: {open_pull_request(submission, output, api)}", "green"))
+    print("The organizers review it there. To correct it, run the command again with the same name.")
+    return 0
+
+
+def create_submit_parser() -> argparse.ArgumentParser:
+    """
+    Creates the parser of ``steb submit``.
+
+    Returns:
+        The parser.
+    """
+    parser = argparse.ArgumentParser(
+        prog="steb submit",
+        description="Check a model's results and submit them to the shared task, as a pull request on Hugging Face.",
+    )
+    parser.add_argument("cmd", help=argparse.SUPPRESS)
+    parser.add_argument("results_dir", nargs="?", default=RESULTS_DIR, help=f"The results folder (default {RESULTS_DIR}).")
+    parser.add_argument("--model", help="The model's Hugging Face id, e.g. org/my-model.")
+    parser.add_argument("--revision", help="The commit you evaluated. Default: the current commit of the main branch.")
+    parser.add_argument("--name", help="Name on the leaderboard (letters, digits, '.', '_', '-'). Default: the model's name.")
+    parser.add_argument("--team", help="Team name. Asked for if not given, like --track and --training-data.")
+    parser.add_argument("--track", choices=TRACKS, help="The track you enter.")
+    parser.add_argument("--training-data", help="What the model was trained on.")
+    parser.add_argument("--run-command", help="How to reproduce the results, if you used other options than the default.")
+    parser.add_argument("--version", default=DEFAULT_VERSION, help=f"Board version (default {DEFAULT_VERSION}).")
+    parser.add_argument("--output", help="The submission file to write (default <name>.submission.json).")
+    parser.add_argument("--dry-run", action="store_true", help="Check and write the file, but do not submit it.")
+    parser.add_argument("--yes", action="store_true", help="Submit without asking for confirmation.")
+    parser.add_argument("--check", metavar="FILE", help="Only check an existing submission file, as the organizers do.")
+    parser.add_argument("--debug", action="store_true", help="Print every result that is read.")
+    return parser
+
+
+def ask(
+    name: str,
+) -> str:
+    """
+    Asks for a detail on the terminal until the answer is valid.
+
+    Args:
+        name: A key of ``QUESTIONS``.
+
+    Returns:
+        The answer.
+
+    Raises:
+        ValueError: If there is no terminal to ask on.
+    """
+    if not sys.stdin.isatty():
+        raise ValueError(f"Give --{name.replace('_', '-')}: there is no terminal to ask for it.")
+    while True:
+        answer = input(f"{QUESTIONS[name]}: ").strip()
+        if re.fullmatch(FIELD_PATTERNS[name], answer):
+            return answer
+        print(colored("Not a valid answer, try again.", "yellow"))
+
+
+def print_check(
+    submission: Any,
+    check: SubmissionCheck,
+) -> SubmissionCheck:
+    """
+    Prints a submission's details, its scores and what is wrong with it.
+
+    Args:
+        submission: The submission.
+        check: From ``check_submission``.
+
+    Returns:
+        The same check.
+    """
+    if check.results:
+        print()
+        for name in FIELD_PATTERNS:
+            print(f"{name.replace('_', ' '):<14} {submission[name]}")
+        print(f"\n{'Board':<34} {'Score':>7}")
+        for board_id, result in check.results.items():
+            print(f"{board_id:<34} {format_score(result.score):>7}")
+        print()
+    for warning in check.warnings:
+        print(colored(f"Warning: {warning}", "yellow"))
+    for error in check.errors:
+        print(colored(f"Error: {error}", "red"), file=sys.stderr)
+    if not check.errors:
+        print(colored("All checks passed.", "green"))
+    return check
+
+
+def describe_error(
+    error: Exception,
+) -> str:
+    """
+    Explains an error in terms of what the submitter can do about it.
+
+    Args:
+        error: The error.
+
+    Returns:
+        The message.
+    """
+    status: Optional[int] = getattr(getattr(error, "response", None), "status_code", None)
+    if isinstance(error, LocalTokenNotFoundError) or status == 401 and not isinstance(error, RepositoryNotFoundError):
+        return "Log in to Hugging Face first: hf auth login"
+    if isinstance(error, RepositoryNotFoundError):
+        return f"Hugging Face does not find the model or {SUBMISSIONS_REPO_ID}, or your account cannot see it: {error}"
+    if status == 403:
+        return f"Your Hugging Face token may not open pull requests. Log in with a token that has write access. ({error})"
+    if isinstance(error, (HfHubHTTPError, RequestException)):
+        return f"Hugging Face request failed, try again: {error}"
+    return str(error)
+
+
+def fail(
+    message: str,
+) -> int:
+    """
+    Prints an error.
+
+    Args:
+        message: The message.
+
+    Returns:
+        The exit code 1.
+    """
+    print(colored(message, "red"), file=sys.stderr)
+    return 1

@@ -12,12 +12,12 @@ You check your model, run exactly what is scored, score yourself locally, and th
 STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `python3.12` below if your default is older.
 
 ```bash
-git clone https://github.com/rrivera1849/STEB.git
-cd STEB
-python3 -m venv venv  # Python 3.11 or newer
-source venv/bin/activate
-pip install -e .
+python3 -m venv steb-env  # Python 3.11 or newer
+source steb-env/bin/activate
+pip install "git+https://github.com/rrivera1849/STEB.git@shared-task-v1"
 ```
+
+You do not need to clone the repository. The commands below work from any folder.
 
 ## 2. Download the data
 
@@ -131,37 +131,38 @@ The model folder name is the last part of the model id, e.g. `LUAR-MUD` for `rri
 
 ## 6. Submit
 
-!!! note "TODO: submission form and deadlines"
-    The submission form (team, track, application, model ID, revision, model type, training data, contact) and the deadlines are not decided yet.
-    Until then, submissions use the pull-request flow below.
+!!! note "TODO: deadlines, contact and required boards"
+    The deadlines, how to give a contact address, and which boards a submission must complete are not decided yet.
 
-1. Copy your results into `submitted_results/`, keeping the layout `<dataset>/<short_name>/<episode_config>/<task>/metrics.json`:
+You submit your results from the command line. You need a [Hugging Face](https://huggingface.co) account, and a token with write access:
 
-    ```bash
-    rsync -a --prune-empty-dirs --include='*/' --include='*/your-model/**' --exclude='*' my_results/ submitted_results/
-    ```
+```bash
+hf auth login
+steb submit my_results --model "<org/your-model>" --revision <commit>
+```
 
-2. Append an entry to `SUBMISSIONS.yaml`, and add the model to `scripts/models_all.txt`:
+`steb submit`:
 
-    ```yaml
-    - short_name: your-model
-      hf_id: <org/your-model>
-      run_command: steb "<org/your-model>" --preset shared-task --revision <commit> --no-trust-remote-code
-      contributor: <your-github-handle>
-    ```
+1. scores your results as `steb score` does, and stops if a run evaluated other data than the reference, or if no board is complete;
+2. asks for your team, track and training data;
+3. writes everything to one file, `<name>.submission.json`: these details, your Hugging Face user name, and the metrics and data fingerprint of every run;
+4. shows you what it will send and, once you confirm, opens a pull request with that file on [`steb-benchmark/steb-results`](https://huggingface.co/datasets/steb-benchmark/steb-results).
 
-3. Validate, then open a pull request:
+The organizers review the pull request, and your model is on the leaderboard after they merge it and update the page.
+Do not put anything private in these fields: the pull request is as visible as the repository.
 
-    ```bash
-    python scripts/validate_submission.py
-    ```
+| Option | Description |
+|---|---|
+| `--revision` | The commit you evaluated. Default: the model's current commit, which is printed |
+| `--name` | The name on the leaderboard. Default: the model's name |
+| `--team`, `--track`, `--training-data` | Give these instead of being asked. Tracks: `applications`, `linguistic`, `both` |
+| `--run-command` | How to reproduce your results, if you used other options than `--preset shared-task` |
+| `--dry-run` | Check and write the file, but send nothing |
+| `--check <file>` | Check an existing submission file, as the organizers do |
 
-    It checks the entry and your results, and lists the `v1` boards that your results do not complete.
-    Incomplete boards are warnings; `--strict` makes them errors.
-    Runs whose data differ from the reference are always errors, and unverified runs are a warning.
-
-!!! note "TODO: required boards"
-    Which boards a submission must complete is not decided yet.
+To correct a submission, run the command again with the same name.
+Boards that you do not complete only give a warning: you are not ranked on them.
+The two `hate_speech` runs are always listed as unverified, which is fine.
 
 ## FAQ
 

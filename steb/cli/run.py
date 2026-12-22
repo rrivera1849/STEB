@@ -9,6 +9,7 @@ from steb import evaluate, preview, get_all_datasets, get_model, get_supported_d
 from steb.cli.check import create_check_parser, run_check_command
 from steb.cli.download import create_download_parser, run_download_command
 from steb.cli.score import create_score_parser, get_model_folder_name, run_score_command
+from steb.cli.submit import create_submit_parser, run_submit_command
 from steb.core import MODEL_TYPES
 from steb.models.loading import RemoteCodeError
 from steb.presets import PRESETS, filter_preset_datasets, resolve_preset
@@ -16,7 +17,7 @@ from steb.utils import RESULTS_DIR
 from steb.validation import validate_all_configs
 
 DEFAULT_PRESET = "benchmark"
-UTILITY_SUBCOMMANDS = {"validate", "new-dataset", "preview", "check", "score", "download"}
+UTILITY_SUBCOMMANDS = {"validate", "new-dataset", "preview", "check", "score", "download", "submit"}
 TASK_SUBCOMMANDS = {
     "all",
     "clustering",
@@ -430,6 +431,9 @@ def main():
 
     if len(sys.argv) >= 2 and sys.argv[1] == "download":
         sys.exit(run_download_command(create_download_parser().parse_args()))
+
+    if len(sys.argv) >= 2 and sys.argv[1] == "submit":
+        sys.exit(run_submit_command(create_submit_parser().parse_args()))
 
     # If the first positional is not a known subcommand (and not a flag),
     # treat it as a model name and default to the benchmark preset. This

@@ -1,0 +1,231 @@
+"""Tests for ``steb submit`` and the submission files (no network)."""
+import json
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+import scripts.build_leaderboard_data as leaderboard
+import steb.cli.run as cli
+import steb.cli.submit as submit_cli
+from steb.scoring import get_board_path, get_data_reference_path, load_boards
+from steb.submission import (
+    SUBMISSIONS_REPO_ID,
+    build_submission,
+    check_submission,
+    get_path_in_repo,
+    load_submissions,
+    write_submission,
+)
+
+BOARDS = load_boards(get_board_path("v1"))
+REFERENCE = {(e["dataset"], e["task"], e["episode_config"]): e for e in
+             json.loads(get_data_reference_path("v1").read_text())["entries"]}
+COMMIT = "a" * 40
+DETAILS = {
+    "name": "my-model",
+    "hf_id": "org/my-model",
+    "revision": COMMIT,
+    "team": "Team A",
+    "track": "both",
+    "training_data": "Reddit",
+    "run_command": "steb org/my-model --preset shared-task",
+    "submitted_by": "someone",
+    "version": "v1",
+}
+FINGERPRINT_KEYS = ("scheme", "n_classes", "n_texts", "min_texts_per_class", "max_texts_per_class", "sha256")
+
+
+def make_records(
+    board_ids=tuple(BOARDS),
+) -> list:
+    """Records with the reference data that complete the given boards."""
+    records = {}
+    for board_id in board_ids:
+        for entry in BOARDS[board_id].entries:
+            record = records.setdefault((entry.dataset, entry.task), {
+                "model": "my-model", "dataset": entry.dataset, "task": entry.task,
+                "episode_config": entry.episode_config, "metrics": {},
+            })
+            record["metrics"][entry.metric] = 0.5
+            reference = REFERENCE.get((entry.dataset, entry.task, entry.episode_config))
+            if reference:
+                record["data"] = {key: reference[key] for key in FINGERPRINT_KEYS}
+    return list(records.values())
+
+
+def write_results(
+    root,
+    records,
+) -> None:
+    """Writes records back as a results folder."""
+    for r in records:
+        folder = root / r["dataset"] / r["model"] / r["episode_config"] / r["task"]
+        folder.mkdir(parents=True)
+        (folder / "metrics.json").write_text(json.dumps(r["metrics"]))
+        if "data" in r:
+            (folder / "data.json").write_text(json.dumps(r["data"]))
+
+
+def test_complete_submission_passes_and_scores_every_board():
+    check = check_submission(build_submission(make_records(), {**DETAILS, "name": "renamed"}))
+    assert check.errors == []
+    assert all(result.score == pytest.approx(50) for result in check.results.values())
+    assert len(check.warnings) == 1 and "hate_speech" in check.warnings[0]
+
+
+def test_incomplete_boards_warn_but_no_complete_board_is_an_error():
+    one_board = check_submission(build_submission(make_records(["authorship_retrieval"]), DETAILS))
+    assert one_board.errors == [] and "Not complete on" in one_board.warnings[0]
+    nothing = check_submission(build_submission(make_records(["authorship_retrieval"])[:1], DETAILS))
+    assert "No board is complete" in nothing.errors[0]
+
+
+def test_other_data_is_an_error():
+    records = make_records()
+    record = next(r for r in records if "data" in r)
+    record["data"]["sha256"] = "0" * 64
+    errors = check_submission(build_submission(records, DETAILS)).errors
+    assert len(errors) == 1 and f"{record['dataset']} {record['task']}" in errors[0]
+
+
+@pytest.mark.parametrize("field, value", [
+    ("name", "../evil"), ("name", "<b>x</b>"), ("name", ""), ("name", "a\n"), ("hf_id", "no-owner"), ("hf_id", "a/b/c"),
+    ("revision", "main"), ("track", "other"), ("team", "  "), ("team", "a\nb"), ("submitted_by", "a/b"), ("training_data", 3),
+])
+def test_invalid_details_are_errors(field, value):
+    submission = {**build_submission(make_records(["authorship_retrieval"]), DETAILS), field: value}
+    if field == "name":
+        for record in submission["records"]:
+            record["model"] = value
+    errors = check_submission(submission).errors
+    assert errors and f"'{field}'" in errors[0]
+
+
+@pytest.mark.parametrize("change", [
+    {"metrics": {"mrr": 2.0}}, {"metrics": {"mrr": float("nan")}}, {"metrics": []}, {"model": "LUAR-MUD"},
+    {"data": {}}, {"dataset": ["x"]},
+])
+def test_malformed_results_are_errors(change):
+    submission = build_submission(make_records(["authorship_retrieval"]), DETAILS)
+    submission["records"][0].update(change)
+    assert check_submission(submission).errors == ["Result #0 is malformed."]
+
+
+def test_other_malformed_files_are_errors():
+    submission = build_submission(make_records(["authorship_retrieval"]), DETAILS)
+    assert check_submission([]).errors and check_submission({}).errors
+    assert check_submission({**submission, "records": []}).errors
+    assert "repeats" in check_submission({**submission, "records": submission["records"] * 2}).errors[0]
+    assert check_submission({**submission, "version": "v99"}).errors
+
+
+def save(
+    root,
+    submission,
+) -> None:
+    """Stores a submission where the results repository has it."""
+    path = root / get_path_in_repo(submission)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_submission(submission, path)
+
+
+def test_merged_submissions_reach_the_leaderboard(tmp_path):
+    submission = build_submission(make_records(), DETAILS)
+    save(tmp_path, submission)
+    baseline = [{**record, "model": "baseline"} for record in make_records()]
+    submissions = load_submissions(tmp_path / "submissions", "v1")
+    records, info = leaderboard.add_submissions(baseline, {}, submissions)
+    payload = leaderboard.build_payload(records, BOARDS, "v1", info, None)
+    assert set(payload["models"]) == {"baseline", "my-model"}
+    assert payload["models"]["my-model"]["url"] == f"https://huggingface.co/org/my-model/tree/{COMMIT}"
+    with pytest.raises(ValueError, match="already on the leaderboard"):
+        leaderboard.add_submissions([{**baseline[0], "model": "my-model"}], {}, submissions)
+
+
+def test_merged_submissions_must_have_unique_names_and_their_own_path(tmp_path):
+    submission = build_submission(make_records(), DETAILS)
+    save(tmp_path / "a", submission)
+    save(tmp_path / "a", {**submission, "submitted_by": "other"})
+    with pytest.raises(ValueError, match="also named"):
+        load_submissions(tmp_path / "a" / "submissions", "v1")
+
+    path = tmp_path / "b" / "submissions" / "v1" / "impostor" / "my-model.json"
+    path.parent.mkdir(parents=True)
+    write_submission(submission, path)
+    with pytest.raises(ValueError, match="belongs at"):
+        load_submissions(tmp_path / "b" / "submissions", "v1")
+
+
+class FakeApi:
+    """Stands in for ``HfApi`` and records what would be sent."""
+
+    commits: list = []
+
+    def whoami(self):
+        return {"name": "someone"}
+
+    def model_info(self, hf_id, revision):
+        assert (hf_id, revision) == ("org/my-model", "main")
+        return SimpleNamespace(sha=COMMIT, private=False)
+
+    def create_commit(self, **kwargs):
+        self.commits.append(kwargs)
+        return SimpleNamespace(pr_url="https://huggingface.co/pr/1")
+
+
+@pytest.fixture
+def run_submit(monkeypatch, tmp_path):
+    """Runs ``steb submit`` on a complete results folder, with a fake Hugging Face."""
+    write_results(tmp_path / "results", make_records())
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(submit_cli, "HfApi", FakeApi)
+    monkeypatch.setattr(FakeApi, "commits", [])
+
+    def run(*arguments):
+        monkeypatch.setattr(sys, "argv", ["steb", "submit", *arguments])
+        with pytest.raises(SystemExit) as exit_info:
+            cli.main()
+        return exit_info.value.code
+
+    return run
+
+
+ARGUMENTS = ("results", "--model", "org/my-model", "--team", "Team A", "--track", "both", "--training-data", "Reddit")
+
+
+def test_submit_opens_a_pull_request_with_one_file(run_submit, tmp_path, capsys):
+    assert run_submit(*ARGUMENTS, "--yes") == 0
+    [commit] = FakeApi.commits
+    assert commit["repo_id"] == SUBMISSIONS_REPO_ID and commit["repo_type"] == "dataset" and commit["create_pr"]
+    [operation] = commit["operations"]
+    assert operation.path_in_repo == "submissions/v1/someone/my-model.json"
+    assert "https://huggingface.co/pr/1" in capsys.readouterr().out
+    assert run_submit("--check", str(tmp_path / "my-model.submission.json")) == 0
+
+
+def test_dry_run_name_and_declined_confirmation_send_nothing(run_submit, tmp_path, monkeypatch):
+    assert run_submit(*ARGUMENTS, "--dry-run", "--name", "mock") == 0
+    assert json.loads((tmp_path / "mock.submission.json").read_text())["records"][0]["model"] == "mock"
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    assert run_submit(*ARGUMENTS) == 1
+    assert FakeApi.commits == []
+
+
+def test_missing_details_are_asked_for_on_a_terminal_only(run_submit, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    assert run_submit("results", "--model", "org/my-model") == 1
+    assert "Give --team" in capsys.readouterr().err
+    answers = iter(["Team A", "wrong", "both", "Reddit", "y"])
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    assert run_submit("results", "--model", "org/my-model") == 0
+    assert len(FakeApi.commits) == 1
+
+
+def test_bad_results_are_not_submitted(run_submit, tmp_path):
+    for data_file in list((tmp_path / "results").glob("*/*/*/*/data.json"))[:1]:
+        data_file.write_text(json.dumps({**json.loads(data_file.read_text()), "sha256": "0" * 64}))
+    assert run_submit(*ARGUMENTS, "--yes") == 1
+    assert run_submit("nowhere", *ARGUMENTS[1:], "--yes") == 1
+    assert FakeApi.commits == []
