@@ -2,7 +2,7 @@
 #
 # Every scored install pins its sources (sha256 of each downloaded file,
 # commit of each GitHub repository) and the tree_sha256 of each target, as
-# installed. The pins reproduce the data of steb/scoring/boards/v1_data.json.
+# installed (.DS_Store files are left out of tree hashes). The pins reproduce the data of steb/scoring/boards/v1_data.json.
 
 version: v1
 hosted_revision: 4b30021211ed2de2707d8df3df9ead9ab556e623
@@ -89,7 +89,7 @@ installs:
     recipe_args: {archive: radiotalk/radiotalk.tar.gz, into: radiotalk}
 
   - name: graded_formality
-    targets: {graded_formality: 82785031433d60fdbf77d50f902aa5fbea5c711fc109e10cdbc9e1496d7e8839}
+    targets: {graded_formality: 59387eb681ad9712e5d47b7a228e31baa03bdc34a6f03c2334765ba71f00f4e2}
     sources:
       - {hosted: graded_formality/graded_formality_generated_gpt-5-mini.zip, sha256: f0ac37727c8f3953b91211fc2859685d1cb11938d9763363a504d3ac254287b0}
     recipe: graded_formality
@@ -117,7 +117,7 @@ installs:
       - {github: nlpsoc/STEL, commit: e52f0521df53bd57c9ecafda16e7f2d6966a9993, folder: STEL, path: Data/STEL}
 
   - name: onestop_english
-    targets: {OneStopEnglishCorpus: c1babe2fadd4910a72ddb40623c220c3e94eaeb1f09c387d4306b59a500fce00}
+    targets: {OneStopEnglishCorpus: 7198a2d102539ae25b511ac854213567d7cb2ba5d4beeb7ef3def240cdeff1c3}
     sources:
       - {github: nishkalavallabhi/OneStopEnglishCorpus, commit: 37f8db3945cd2f3cc0caafe45674147b224349be, folder: OneStopEnglishCorpus}
 
@@ -299,7 +299,7 @@ installs:
     recipe: fce_l1
 
   - name: ceeces
-    targets: {ceeces: 5424d81afd0ba96c3bbdb8994938d855d3e550d1e1469897ac06bc12b53459ef}
+    targets: {ceeces: 7e5afe4fe20b95640a855c42774a346a6c16a61bfa3d6bfb47e414920581ef96}
     sources:
       - {url: "https://zenodo.org/records/6411789/files/CEECES1-metadata.txt", file: ceeces/CEECES1/CEECES1-metadata.txt, sha256: a81993abe30096d6eee979116a351b2fce7755f3338f082b2558b63337adf984}
       - {url: "https://zenodo.org/records/6411789/files/CEECES-1.zip", file: CEECES-1.zip, sha256: 519c38725e3929c2de9a4cdc44c263cf69a734233c6a57758e7a233ad0c424ae}

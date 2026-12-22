@@ -54,6 +54,17 @@ def test_tree_hash_changes_with_content_and_paths(tmp_path):
     assert tree_sha256(tmp_path / "a") != original
 
 
+def test_tree_hash_ignores_ds_store_files(tmp_path):
+    (tmp_path / "a" / "sub").mkdir(parents=True)
+    (tmp_path / "a" / "sub" / "f").write_text("hello")
+    original = tree_sha256(tmp_path / "a")
+    (tmp_path / "a" / ".DS_Store").write_bytes(b"\0\0\0\1Bud1")
+    (tmp_path / "a" / "sub" / ".DS_Store").write_bytes(b"\0\0\0\1Bud1")
+    assert tree_sha256(tmp_path / "a") == original
+    (tmp_path / "a" / "sub" / ".hidden").write_text("x")
+    assert tree_sha256(tmp_path / "a") != original
+
+
 def test_tree_hash_of_a_file_is_that_of_a_folder_holding_it(tmp_path):
     (tmp_path / "folder").mkdir()
     (tmp_path / "folder" / "data.jsonl").write_text("{}")

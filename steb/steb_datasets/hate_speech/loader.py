@@ -16,6 +16,8 @@ def load_hate_speech_dataset(path: str):
     # order, so the evaluated texts differ between file systems. Sorting changes the scores,
     # so it needs a new board version; until then the data of these runs is not verified.
     for fname in os.listdir(test_dir):
+        if fname.startswith("."):
+            continue  # hidden files such as .DS_Store
         with open(os.path.join(test_dir, fname), "r") as f:
             text = f.read()
         file_id = os.path.splitext(fname)[0]

@@ -3,7 +3,9 @@ Content hash of an installed dataset, a file or a folder.
 
 The hash covers the relative path and the bytes of every file, and nothing
 else (no timestamps, permissions or empty folders), so the same data hashes
-the same on every machine, however it was downloaded or unpacked.
+the same on every machine, however it was downloaded or unpacked. Files that
+macOS Finder writes on its own (``.DS_Store``) are left out, so opening a
+folder on a Mac does not change its hash.
 """
 import hashlib
 import os
@@ -11,6 +13,7 @@ from pathlib import Path
 from typing import Iterator, Tuple
 
 CHUNK_SIZE = 1 << 20
+IGNORED_FILES = frozenset({".DS_Store"})
 
 
 def tree_sha256(
@@ -48,7 +51,9 @@ def iter_file_hashes(
     """
     Lists the files under a path with their SHA-256, sorted by relative path.
 
-    Symbolic links are followed, as a loader reading the folder would.
+    Symbolic links are followed, as a loader reading the folder would. Files
+    named in ``IGNORED_FILES`` are skipped at any depth, unless the path is
+    that file itself.
 
     Args:
         path: The file or folder.
@@ -62,6 +67,8 @@ def iter_file_hashes(
     relative_paths = []
     for root, _, files in os.walk(path, followlinks=True):
         for name in files:
+            if name in IGNORED_FILES:
+                continue
             relative_paths.append(Path(root, name).relative_to(path).as_posix())
     for relative_path in sorted(relative_paths):
         yield relative_path, file_sha256(path / relative_path)

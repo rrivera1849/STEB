@@ -86,7 +86,7 @@ For custom datasets, replace `loader_kwargs` with `data_dir` and `loader_functio
 
 - Sources are fetched into an empty work folder: `url` (with `file` and `sha256`), `github` (with a full `commit`, a `folder` and optionally a sparse `path`), or `hosted` (a file of `steb-benchmark/steb-data`, with `sha256`).
 - A recipe in `steb/downloads/recipes.py` turns the sources into the targets. Leave it out if the sources already are the targets. Add a function there for anything more than extracting an archive.
-- Every target must match its tree hash before it is kept. Compute it with `python -m steb.downloads.tree_hash <folder>` on the installed data, after checking that the data are right.
+- Every target must match its tree hash before it is kept. Compute it with `python -m steb.downloads.tree_hash <folder>` on the installed data, after checking that the data are right. The hash covers each file's relative path and bytes, and leaves out `.DS_Store` files, so opening a folder in Finder does not change it. Loaders that read every file in a folder should skip hidden files for the same reason.
 - Datasets that no board scores go under `extras`, where pins are optional.
 - A Hugging Face dataset needs no install, but a board dataset must have its revision under `huggingface:` (`HfApi().dataset_info(id).sha`). Loaders read it with `hf_revision(id)`.
 

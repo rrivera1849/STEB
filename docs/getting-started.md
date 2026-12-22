@@ -25,7 +25,7 @@ Every dataset comes from its original source, pinned to the exact version the be
 - **Skipping**: datasets that are already present are skipped.
 - **Failures**: a failed download is retried up to three times, and an interrupted transfer is resumed. The command then continues with the other datasets, lists what is missing at the end and exits with status 1. Run it again to retry only the missing datasets.
 - **Changed sources**: if a source no longer gives the pinned data, that dataset fails with a message naming it, and nothing is kept. Please report it.
-- **Checking**: `steb download --verify` checks what is already downloaded against the pins, without downloading.
+- **Checking**: `steb download --verify` checks what is already downloaded against the pins, without downloading. `.DS_Store` files are ignored, so opening a folder in Finder is fine. Hugging Face datasets are not part of this check: they are loaded at their pinned revision when a run needs them, and `steb score` checks the data of every run against the board's reference.
 - **Some datasets**: `steb download --only <name>...` downloads only those (install names or folder names from the manifest).
 - **Incomplete folders**: an earlier version of the download script could leave a partly filled dataset folder after a failed download. Delete such a folder and run the command again.
 - **`--purge`**: deletes everything in the output directory, including files you added yourself, and downloads it again.
