@@ -144,7 +144,7 @@ steb submit my_results --model "<org/your-model>" --revision <commit>
 `steb submit`:
 
 1. scores your results as `steb score` does, and stops if a run evaluated other data than the reference, or if no board is complete;
-2. asks for your team, track and training data;
+2. asks for your team or author name, whether you are submitting to the shared task and, if so, for your track;
 3. writes everything to one file, `<name>.submission.json`: these details, your Hugging Face user name, and the metrics and data fingerprint of every run;
 4. shows you what it will send and, once you confirm, opens a pull request with that file on [`steb-benchmark/steb-results`](https://huggingface.co/datasets/steb-benchmark/steb-results).
 
@@ -155,7 +155,9 @@ Do not put anything private in these fields: the pull request is as visible as t
 |---|---|
 | `--revision` | The commit you evaluated. Default: the model's current commit, which is printed |
 | `--name` | The name on the leaderboard. Default: the model's name |
-| `--team`, `--track`, `--training-data` | Give these instead of being asked. Tracks: `applications`, `linguistic`, `both` |
+| `--team` | Your team or author name, instead of being asked |
+| `--track` | Submit to this track of the shared task, instead of being asked: `applications`, `linguistic` or `both` |
+| `--no-shared-task` | Submit to the leaderboard only, instead of being asked |
 | `--run-command` | How to reproduce your results, if you used other options than `--preset shared-task` |
 | `--dry-run` | Check and write the file, but send nothing |
 | `--check <file>` | Check an existing submission file, as the organizers do |

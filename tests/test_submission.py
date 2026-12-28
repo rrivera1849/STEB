@@ -28,7 +28,6 @@ DETAILS = {
     "revision": COMMIT,
     "team": "Team A",
     "track": "both",
-    "training_data": "Reddit",
     "run_command": "steb org/my-model --preset shared-task",
     "submitted_by": "someone",
     "version": "v1",
@@ -91,7 +90,7 @@ def test_other_data_is_an_error():
 
 @pytest.mark.parametrize("field, value", [
     ("name", "../evil"), ("name", "<b>x</b>"), ("name", ""), ("name", "a\n"), ("hf_id", "no-owner"), ("hf_id", "a/b/c"),
-    ("revision", "main"), ("track", "other"), ("team", "  "), ("team", "a\nb"), ("submitted_by", "a/b"), ("training_data", 3),
+    ("revision", "main"), ("track", "other"), ("team", "  "), ("team", "a\nb"), ("submitted_by", "a/b"), ("team", None), ("track", ""), ("track", 3),
 ])
 def test_invalid_details_are_errors(field, value):
     submission = {**build_submission(make_records(["authorship_retrieval"]), DETAILS), field: value}
@@ -114,6 +113,8 @@ def test_malformed_results_are_errors(change):
 
 def test_other_malformed_files_are_errors():
     submission = build_submission(make_records(["authorship_retrieval"]), DETAILS)
+    no_track = {key: value for key, value in submission.items() if key != "track"}
+    assert "'track'" in check_submission(no_track).errors[0]
     assert check_submission([]).errors and check_submission({}).errors
     assert check_submission({**submission, "records": []}).errors
     assert "repeats" in check_submission({**submission, "records": submission["records"] * 2}).errors[0]
@@ -139,6 +140,9 @@ def test_merged_submissions_reach_the_leaderboard(tmp_path):
     payload = leaderboard.build_payload(records, BOARDS, "v1", info, None)
     assert set(payload["models"]) == {"baseline", "my-model"}
     assert payload["models"]["my-model"]["url"] == f"https://huggingface.co/org/my-model/tree/{COMMIT}"
+    assert info["my-model"]["category"] == leaderboard.SHARED_TASK_CATEGORY
+    _, info = leaderboard.add_submissions(baseline, {}, [{**submission, "track": None}])
+    assert info["my-model"]["category"] == leaderboard.COMMUNITY_CATEGORY
     with pytest.raises(ValueError, match="already on the leaderboard"):
         leaderboard.add_submissions([{**baseline[0], "model": "my-model"}], {}, submissions)
 
@@ -191,7 +195,7 @@ def run_submit(monkeypatch, tmp_path):
     return run
 
 
-ARGUMENTS = ("results", "--model", "org/my-model", "--team", "Team A", "--track", "both", "--training-data", "Reddit")
+ARGUMENTS = ("results", "--model", "org/my-model", "--team", "Team A", "--track", "both")
 
 
 def test_submit_opens_a_pull_request_with_one_file(run_submit, tmp_path, capsys):
@@ -216,11 +220,27 @@ def test_missing_details_are_asked_for_on_a_terminal_only(run_submit, monkeypatc
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
     assert run_submit("results", "--model", "org/my-model") == 1
     assert "Give --team" in capsys.readouterr().err
-    answers = iter(["Team A", "wrong", "both", "Reddit", "y"])
+    assert run_submit("results", "--model", "org/my-model", "--team", "Team A") == 1
+    assert "Give --track or --no-shared-task" in capsys.readouterr().err
+    answers = iter(["Team A", "maybe", "y", "wrong", "both", "y"])
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     assert run_submit("results", "--model", "org/my-model") == 0
     assert len(FakeApi.commits) == 1
+    assert "Shared task track: both" in FakeApi.commits[0]["commit_description"]
+
+
+def test_submission_outside_the_shared_task_has_no_track(run_submit, tmp_path, monkeypatch):
+    answers = iter(["Team A", "n", "y"])
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
+    assert run_submit("results", "--model", "org/my-model") == 0
+    assert "not in the shared task" in FakeApi.commits[0]["commit_description"]
+    path = tmp_path / "my-model.submission.json"
+    assert json.loads(path.read_text())["track"] is None
+    assert run_submit("--check", str(path)) == 0
+    assert run_submit(*ARGUMENTS[:5], "--no-shared-task", "--yes") == 0
+    assert run_submit(*ARGUMENTS, "--no-shared-task", "--yes") == 2
 
 
 def test_bad_results_are_not_submitted(run_submit, tmp_path):

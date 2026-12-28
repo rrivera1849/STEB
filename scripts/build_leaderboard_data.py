@@ -38,7 +38,8 @@ JS_GLOBAL = "STEB_LEADERBOARD_DATA"
 
 DEBUG_MODELS = 3
 
-SUBMISSION_CATEGORY = "Shared task submission"
+SHARED_TASK_CATEGORY = "Shared task submission"
+COMMUNITY_CATEGORY = "Community submission"
 
 # Maps aggregation -> entry fields that name the columns shown next to the score.
 COLUMN_FIELDS: Dict[str, Tuple[str, ...]] = {
@@ -66,7 +67,7 @@ def parse_args() -> argparse.Namespace:
         "--submissions",
         type=Path,
         default=None,
-        help="Folder of merged shared-task submissions to add, laid out as <version>/<user>/<name>.json.",
+        help="Folder of merged submissions to add, laid out as <version>/<user>/<name>.json.",
     )
     parser.add_argument(
         "--models-file",
@@ -131,7 +132,7 @@ def add_submissions(
     submissions: Sequence[Dict[str, Any]],
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Dict[str, Optional[str]]]]:
     """
-    Adds shared-task submissions to the baselines.
+    Adds submissions to the baselines.
 
     Args:
         records: The score records of the baselines.
@@ -153,7 +154,7 @@ def add_submissions(
     submitted_info = {
         s["name"]: {
             "url": f"https://huggingface.co/{s['hf_id']}/tree/{s['revision']}",
-            "category": SUBMISSION_CATEGORY,
+            "category": SHARED_TASK_CATEGORY if s["track"] else COMMUNITY_CATEGORY,
         }
         for s in submissions
     }

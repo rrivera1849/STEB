@@ -1,4 +1,4 @@
-"""``steb submit``: submits a model's results to the shared task.
+"""``steb submit``: submits a model's results to the leaderboard, and optionally to the shared task.
 
 Checks the results as ``steb score`` does, packs them into one JSON file, and
 opens a pull request with it on Hugging Face. See ``steb/submission.py``.
@@ -32,9 +32,8 @@ from steb.utils import RESULTS_DIR
 
 # Asked for on the terminal when the option is not given.
 QUESTIONS: Dict[str, str] = {
-    "team": "Team name",
+    "team": "Team or author name",
     "track": f"Track ({', '.join(TRACKS)})",
-    "training_data": "Training data (one line, e.g. dataset names)",
 }
 
 
@@ -92,7 +91,7 @@ def submit(
     if not args.revision:
         print(colored(f"No --revision given, so submitting the current commit of {args.model}: {revision}", "yellow"))
     if is_private:
-        print(colored(f"{args.model} is private, so the organizers cannot rerun it. Make it public before the deadline.", "yellow"))
+        print(colored(f"{args.model} is private, so the organizers cannot rerun it. Make it public so that they can.", "yellow"))
 
     details = {
         "name": args.name or folder,
@@ -101,7 +100,8 @@ def submit(
         "run_command": args.run_command or f'steb "{args.model}" --preset shared-task --revision {revision}',
         "submitted_by": user,
         "version": args.version,
-        **{name: getattr(args, name) or ask(name) for name in QUESTIONS},
+        "team": args.team or ask("team"),
+        "track": resolve_track(args),
     }
     submission = build_submission(records, details)
     check = print_check(submission, check_submission(submission))
@@ -134,16 +134,17 @@ def create_submit_parser() -> argparse.ArgumentParser:
     """
     parser = argparse.ArgumentParser(
         prog="steb submit",
-        description="Check a model's results and submit them to the shared task, as a pull request on Hugging Face.",
+        description="Check a model's results and submit them to the leaderboard, as a pull request on Hugging Face.",
     )
     parser.add_argument("cmd", help=argparse.SUPPRESS)
     parser.add_argument("results_dir", nargs="?", default=RESULTS_DIR, help=f"The results folder (default {RESULTS_DIR}).")
     parser.add_argument("--model", help="The model's Hugging Face id, e.g. org/my-model.")
     parser.add_argument("--revision", help="The commit you evaluated. Default: the current commit of the main branch.")
     parser.add_argument("--name", help="Name on the leaderboard (letters, digits, '.', '_', '-'). Default: the model's name.")
-    parser.add_argument("--team", help="Team name. Asked for if not given, like --track and --training-data.")
-    parser.add_argument("--track", choices=TRACKS, help="The track you enter.")
-    parser.add_argument("--training-data", help="What the model was trained on.")
+    parser.add_argument("--team", help="Team or author name. Asked for if not given.")
+    shared_task = parser.add_mutually_exclusive_group()
+    shared_task.add_argument("--track", choices=TRACKS, help="Submit to this track of the shared task. Asked for if not given.")
+    shared_task.add_argument("--no-shared-task", action="store_true", help="Submit to the leaderboard only.")
     parser.add_argument("--run-command", help="How to reproduce the results, if you used other options than the default.")
     parser.add_argument("--version", default=DEFAULT_VERSION, help=f"Board version (default {DEFAULT_VERSION}).")
     parser.add_argument("--output", help="The submission file to write (default <name>.submission.json).")
@@ -152,6 +153,34 @@ def create_submit_parser() -> argparse.ArgumentParser:
     parser.add_argument("--check", metavar="FILE", help="Only check an existing submission file, as the organizers do.")
     parser.add_argument("--debug", action="store_true", help="Print every result that is read.")
     return parser
+
+
+def resolve_track(
+    args: argparse.Namespace,
+) -> Optional[str]:
+    """
+    Finds out whether the model enters the shared task, and in which track.
+
+    Args:
+        args: The parsed arguments.
+
+    Returns:
+        The track, or None if the model is only for the leaderboard.
+
+    Raises:
+        ValueError: If neither option is given and there is no terminal to ask on.
+    """
+    if args.no_shared_task or args.track:
+        return args.track
+    if not sys.stdin.isatty():
+        raise ValueError("Give --track or --no-shared-task: there is no terminal to ask for it.")
+    while True:
+        answer = input("Are you submitting to the shared task? [y/n] ").strip().lower()
+        if answer in ("y", "yes"):
+            return ask("track")
+        if answer in ("n", "no"):
+            return None
+        print(colored("Answer y or n.", "yellow"))
 
 
 def ask(
@@ -195,7 +224,7 @@ def print_check(
     if check.results:
         print()
         for name in FIELD_PATTERNS:
-            print(f"{name.replace('_', ' '):<14} {submission[name]}")
+            print(f"{name.replace('_', ' '):<14} {submission[name] or 'none (leaderboard only, not in the shared task)'}")
         print(f"\n{'Board':<34} {'Score':>7}")
         for board_id, result in check.results.items():
             print(f"{board_id:<34} {format_score(result.score):>7}")

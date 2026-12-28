@@ -1,12 +1,14 @@
 """
-Shared-task submissions: one JSON file per model.
+Model submissions: one JSON file per model.
 
 A submission file holds who submits which model (at an exact commit), and the
 score records of its runs in the ``scores.jsonl`` format, each with the
 fingerprint of the data it evaluated. That is all that scoring needs, so the
 organizers can check a submission and add it to the leaderboard from the file
-alone. ``steb submit`` builds the file and opens a pull request with it on
-``steb-benchmark/steb-results``, under ``submissions/<version>/<user>/<name>.json``.
+alone. A submission enters the shared task if it has a track; otherwise its track
+is None and it is only added to the leaderboard. ``steb submit`` builds the file
+and opens a pull request with it on ``steb-benchmark/steb-results``, under
+``submissions/<version>/<user>/<name>.json``.
 """
 import json
 import re
@@ -14,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version as package_version
 from pathlib import Path
-from typing import Any, Dict, List, Sequence, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from huggingface_hub import CommitOperationAdd, HfApi
 
@@ -43,11 +45,12 @@ FIELD_PATTERNS: Dict[str, str] = {
     "revision": r"[0-9a-f]{40}",
     "team": r"(?=.*\S)[^\r\n]{1,100}",
     "track": "|".join(TRACKS),
-    "training_data": r"(?s)(?=.*\S).{1,2000}",
     "run_command": r"(?=.*\S)[^\r\n]{1,1000}",
     "submitted_by": NAME_PATTERN,
     "version": r"[A-Za-z0-9]+",
 }
+# Fields that must be present, but may be None: no track means not in the shared task.
+OPTIONAL_FIELDS = {"track"}
 
 
 @dataclass
@@ -68,14 +71,14 @@ class SubmissionCheck:
 
 def build_submission(
     records: Sequence[Dict[str, Any]],
-    details: Dict[str, str],
+    details: Dict[str, Optional[str]],
 ) -> Dict[str, Any]:
     """
     Builds the content of a submission file.
 
     Args:
         records: The model's score records, from ``collect_scores``.
-        details: A value for every field of ``FIELD_PATTERNS``.
+        details: A value for every field of ``FIELD_PATTERNS``, None for no track.
 
     Returns:
         The submission. Its records carry the submission's name as model name.
@@ -151,7 +154,7 @@ def find_format_errors(
     errors = [
         f"'{name}' is missing or not valid: {submission.get(name)!r}."
         for name, pattern in FIELD_PATTERNS.items()
-        if not isinstance(submission.get(name), str) or not re.fullmatch(pattern, submission[name])
+        if not is_valid_field(submission, name, pattern)
     ]
     records = submission.get("records")
     if not isinstance(records, list) or not records:
@@ -167,6 +170,30 @@ def find_format_errors(
             errors.append(f"Result #{i} repeats {' '.join(key)}.")
         seen.add(key)
     return errors
+
+
+def is_valid_field(
+    submission: Dict[str, Any],
+    name: str,
+    pattern: str,
+) -> bool:
+    """
+    Checks one detail of a submission.
+
+    Args:
+        submission: The content of a submission file.
+        name: The field.
+        pattern: The pattern it must match in full.
+
+    Returns:
+        True if it is valid.
+    """
+    if name not in submission:
+        return False
+    value = submission[name]
+    if value is None:
+        return name in OPTIONAL_FIELDS
+    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
 
 
 def is_valid_record(
@@ -280,12 +307,13 @@ def open_pull_request(
     Returns:
         The URL of the pull request.
     """
+    entry = f"Shared task track: {submission['track']}" if submission["track"] else "Leaderboard only, not in the shared task"
     commit = api.create_commit(
         repo_id=SUBMISSIONS_REPO_ID,
         repo_type="dataset",
         operations=[CommitOperationAdd(path_in_repo=get_path_in_repo(submission), path_or_fileobj=str(path))],
         commit_message=f"Submit {submission['name']} ({submission['team']})",
-        commit_description=f"Model: {submission['hf_id']} at {submission['revision']}\n\nTrack: {submission['track']}",
+        commit_description=f"Model: {submission['hf_id']} at {submission['revision']}\n\n{entry}",
         create_pr=True,
     )
     return commit.pr_url
