@@ -99,8 +99,8 @@ def check_submission(
     Checks a submission as the organizers do, from its content alone.
 
     A run on data other than the reference is an error, because it looks
-    complete but does not count. An incomplete board is a warning, unless no
-    board is complete.
+    complete but does not count. A missing run is also an error: a submission
+    must have every run of the shared-task preset.
 
     Args:
         submission: The content of a submission file.
@@ -126,11 +126,14 @@ def check_submission(
             f"{len(differing)} run(s) evaluated other data than the reference: {shorten(differing)}. "
             "Run `steb score` for how to fix them."
         )
-    incomplete = [board_id for board_id, result in check.results.items() if result.score is None]
-    if len(incomplete) == len(check.results):
-        check.errors.append("No board is complete, so the model would not be ranked anywhere. Run `steb score` for what is missing.")
-    elif incomplete:
-        check.warnings.append(f"Not complete on {len(incomplete)} board(s), so not ranked there: {', '.join(incomplete)}.")
+    missing = sorted({
+        f"{e.dataset} {e.task}" for r in check.results.values() for e in (*r.missing, *(m.entry for m in r.mismatched))
+    })
+    if missing:
+        check.errors.append(
+            f"{len(missing)} run(s) of the shared-task preset are missing: {shorten(missing)}. "
+            "Run `--preset shared-task` again to add them, or `steb score` for the full list."
+        )
     unverified = sorted({f"{e.dataset} {e.task}" for r in check.results.values() for e in r.unverified})
     if unverified:
         check.warnings.append(f"The data of {len(unverified)} run(s) cannot be checked: {shorten(unverified)}.")

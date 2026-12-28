@@ -39,12 +39,14 @@ const MAIN_BOARDS = {
 };
 const DEFAULT_APPLICATION = "ai_text_detection";
 
-// The Shared task tab has one table per track, with the columns of another tab.
+// The Shared task tab has one table per track, with the columns of another tab,
+// or only those of the listed boards.
 const TRACKS = [
   {
     id: "applications",
     title: "Applications track",
     tab: "applications",
+    boards: ["ai_text_detection", "authorship_verification", "authorship_verification_hard", "authorship_retrieval"],
     note: "Entries are ranked on each application separately. Click an application to rank by it.",
   },
   {
@@ -251,7 +253,7 @@ function renderShared() {
       container.appendChild(el("p", { className: "note" }, ["No entries yet."]));
       continue;
     }
-    const columns = getColumns(track.tab);
+    const columns = getColumns(track.tab).filter((c) => !track.boards || track.boards.includes(c.board.id));
     const sort = getSort(track.id, track.tab, columns);
     const head = el("tr");
     const body = el("tbody");

@@ -73,11 +73,11 @@ def test_complete_submission_passes_and_scores_every_board():
     assert len(check.warnings) == 1 and "hate_speech" in check.warnings[0]
 
 
-def test_incomplete_boards_warn_but_no_complete_board_is_an_error():
+def test_a_submission_must_have_every_run_of_the_preset():
     one_board = check_submission(build_submission(make_records(["authorship_retrieval"]), DETAILS))
-    assert one_board.errors == [] and "Not complete on" in one_board.warnings[0]
-    nothing = check_submission(build_submission(make_records(["authorship_retrieval"])[:1], DETAILS))
-    assert "No board is complete" in nothing.errors[0]
+    assert len(one_board.errors) == 1 and "144 run(s) of the shared-task preset are missing" in one_board.errors[0]
+    one_run_missing = check_submission(build_submission(make_records()[1:], DETAILS))
+    assert len(one_run_missing.errors) == 1 and one_run_missing.errors[0].startswith("1 run(s)")
 
 
 def test_other_data_is_an_error():

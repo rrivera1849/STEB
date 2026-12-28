@@ -232,6 +232,8 @@ def test_page_reads_the_builder_output():
         assert main_boards == {"operational", "definitional", "multilingual"}
         assert main_boards <= set(boards)
         assert application_boards == {b.id for b in boards.values() if b.track == "applications"}
+        ranked_applications = {b.id for b in boards.values() if b.track == "applications" and b.ranked}
+        assert set(re.findall(r'"(\w+)"', app.split("boards: [")[1].split("]")[0])) <= ranked_applications
 
 
 def make_shipped_records(

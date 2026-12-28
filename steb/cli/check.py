@@ -1,7 +1,6 @@
 """``steb check <model>``: checks that a model loads and embeds as the shared task needs.
 
-The model is loaded with the same options as the run commands, but with
-remote code off by default, since the shared task evaluates that way.
+The model is loaded with the same options as the run commands.
 """
 import argparse
 import json
@@ -125,7 +124,7 @@ def create_check_parser(
         add_common_arguments: Adds the model loading options of the run commands.
 
     Returns:
-        The parser. Remote code is off unless ``--trust-remote-code`` is given.
+        The parser.
     """
     parser = argparse.ArgumentParser(
         prog="steb check",
@@ -147,8 +146,7 @@ def create_check_parser(
         f"(default {DEFAULT_TOLERANCE}, or {HALF_PRECISION_TOLERANCE} for float16 and bfloat16 models).",
     )
     parser.add_argument("--debug", default=False, action="store_true", help="Print every embedding difference.")
-    # The shared task evaluates with remote code off; approved models still run.
-    parser.set_defaults(trust_remote_code=False, batch_size=len(CHECK_TEXTS), output_folder=None)
+    parser.set_defaults(batch_size=len(CHECK_TEXTS), output_folder=None)
     return parser
 
 

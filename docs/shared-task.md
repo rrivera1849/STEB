@@ -1,11 +1,33 @@
 # Shared Task Walkthrough
 
-This page takes you from a clean machine to a submission for the STEB shared task.
+This page takes you from a clean machine to a submission for the [StyleMatters shared task](https://stylematters.info/shared-task.html) at ACL 2027.
 You check your model, run exactly what is scored, score yourself locally, and then submit.
 
-!!! warning "Rules are not final"
-    The organizers have not settled the rules yet.
-    Every place below that depends on a rule is marked **TODO**.
+## Tracks and rules
+
+| Track | `--track` | Ranked by |
+|---|---|---|
+| (a) Application-oriented style representations | `applications` | Each application on its own: AI-text detection, authorship verification (all, and the hard cases alone) and authorship retrieval |
+| (b) Linguistically grounded style representations | `linguistic` | The definitional score |
+
+You can enter one track or both.
+
+- **Every submission must complete the `shared-task` preset**, whichever track it enters. `steb submit` refuses incomplete results.
+- There are no limits on compute or training data.
+- The organizers also evaluate the submitted models on private datasets, so they need access to your model. It can be public, or in a private Hugging Face organization that they can read.
+- The revision you submit is the one that is evaluated.
+
+| Date | |
+|---|---|
+| January 11, 2027 | Launch |
+| March 15, 2027 | Private test sets announced: domains, applications and languages, no data |
+| **April 23, 2027** | **Model submission deadline** |
+| May 7, 2027 | Results released to participants |
+| May 21, 2027 | System description papers due |
+| June 4, 2027 | Notification for system papers |
+| June 12, 2027 | Camera-ready |
+
+Deadlines are 23:59 AoE (UTC-12). The [workshop site](https://stylematters.info/shared-task.html) has the latest dates.
 
 ## 1. Install
 
@@ -14,7 +36,7 @@ STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `p
 ```bash
 python3 -m venv steb-env  # Python 3.11 or newer
 source steb-env/bin/activate
-pip install "git+https://github.com/rrivera1849/STEB.git@shared-task-v1"
+pip install "git+https://github.com/rrivera1849/STEB.git"
 ```
 
 You do not need to clone the repository. The commands below work from any folder.
@@ -25,7 +47,7 @@ You do not need to clone the repository. The commands below work from any folder
 steb download
 ```
 
-Some files come from a private Hugging Face repository; see [Getting Started](getting-started.md#downloading-datasets) for the login step and for how failed downloads are retried.
+It needs about 6 GB and 30 to 45 minutes. See [Getting Started](getting-started.md#downloading-datasets) for how failed downloads are retried.
 Hugging Face datasets are downloaded on first use, at pinned revisions.
 
 ## 3. Check your model
@@ -40,22 +62,17 @@ It takes seconds for a small model on a CPU.
 
 | Check | What it verifies |
 |---|---|
-| `load` | The model loads. Models that need code from their own repository are refused, unless the STEB maintainers approved that code |
+| `load` | The model loads |
 | `outputs` | One embedding per text, all finite, not all zeros, and not the same for every text |
 | `deterministic` | The same call twice gives the same embeddings |
 | `batch_size` | A text gets the same embedding alone as in a batch |
 | `batch_content` | A text gets the same embedding whatever the other texts in its batch are |
 | `dataset` | Only with `--dataset <name>`: every task of that dataset runs, at its shared-task episode configuration |
 
-Before the checks, it prints how the model was loaded: the model type and loader, pooling, embedding dimension, maximum length, dtype, the resolved commit, and whether an approval was used.
+Before the checks, it prints how the model was loaded: the model type and loader, pooling, embedding dimension, maximum length, dtype, and the resolved commit.
 If this is not what you intended, change `--model-type` (see [Model Loading](usage/cli.md#model-loading)).
 
-`steb check` accepts the loading options of the run commands (`--model-type`, `--revision`, `--truncate`, `--max-tokens`, `--[no-]trust-remote-code`).
-Unlike them, it turns remote code **off** by default, because the shared task evaluates models that way.
-The models listed in `steb/models/approved_remote_code.json` (currently `rrivera1849/LUAR-MUD` and `rrivera1849/LUAR-CRUD`) still run their reviewed code at their approved commit.
-
-!!! note "TODO: remote code policy"
-    Whether submissions may rely on remote code, and how to request an approval, is not decided yet.
+`steb check` accepts the loading options of the run commands (`--model-type`, `--revision`, `--truncate`, `--max-tokens`).
 
 Useful options:
 
@@ -68,7 +85,7 @@ steb check "<org/your-model>" --tolerance 1e-2     # relative difference allowed
 ## 4. Run the shared task
 
 ```bash
-steb "<org/your-model>" --preset shared-task --revision <commit> --no-trust-remote-code \
+steb "<org/your-model>" --preset shared-task --revision <commit> \
     --output-folder my_results --progress-bar
 ```
 
@@ -78,9 +95,7 @@ The `shared-task` preset runs every (dataset, task) pair that the `v1` boards sc
 It is read from the board file, so it always matches the boards.
 The `benchmark` preset runs more: episode sizes 2 and 3, and datasets that are not scored.
 
-!!! note "TODO: run limits"
-    Limits on compute, maximum length (`--truncate`, `--max-tokens`) and training data are not decided yet.
-    Runs made with `--truncate` or `--max-tokens` are written to `tokens_<N>` subfolders, which are not scored.
+Do not use `--truncate` or `--max-tokens` here: those runs are written to `tokens_<N>` subfolders, which are not scored.
 
 To try the preset first on a few datasets:
 
@@ -131,9 +146,6 @@ The model folder name is the last part of the model id, e.g. `LUAR-MUD` for `rri
 
 ## 6. Submit
 
-!!! note "TODO: deadlines, contact and required boards"
-    The deadlines, how to give a contact address, and which boards a submission must complete are not decided yet.
-
 You submit your results from the command line. You need a [Hugging Face](https://huggingface.co) account, and a token with write access:
 
 ```bash
@@ -143,12 +155,13 @@ steb submit my_results --model "<org/your-model>" --revision <commit>
 
 `steb submit`:
 
-1. scores your results as `steb score` does, and stops if a run evaluated other data than the reference, or if no board is complete;
+1. scores your results as `steb score` does, and stops if a run evaluated other data than the reference, or if a run of the `shared-task` preset is missing;
 2. asks for your team or author name, whether you are submitting to the shared task and, if so, for your track;
 3. writes everything to one file, `<name>.submission.json`: these details, your Hugging Face user name, and the metrics and data fingerprint of every run;
 4. shows you what it will send and, once you confirm, opens a pull request with that file on [`steb-benchmark/steb-results`](https://huggingface.co/datasets/steb-benchmark/steb-results).
 
-The organizers review the pull request, and your model is on the leaderboard after they merge it and update the page.
+The organizers review the pull request and reply there, so keep its notifications on.
+After they merge it and update the page, your model is on the leaderboard.
 Do not put anything private in these fields: the pull request is as visible as the repository.
 
 | Option | Description |
@@ -163,7 +176,6 @@ Do not put anything private in these fields: the pull request is as visible as t
 | `--check <file>` | Check an existing submission file, as the organizers do |
 
 To correct a submission, run the command again with the same name.
-Boards that you do not complete only give a warning: you are not ranked on them.
 The two `hate_speech` runs are always listed as unverified, which is fine.
 
 ## FAQ
@@ -197,6 +209,3 @@ steb "<org/your-model>" --preset shared-task --dataset <name> --force-reload --f
 **`steb score` lists "unverified" runs.**
 They have no `data.json`, because they were made before STEB recorded the evaluated data.
 Run them again with `--force-rerun` to check them.
-
-**`steb check` refuses my model because it needs remote code.**
-See [Model Loading](usage/cli.md#model-loading) for what counts as remote code, and the remote code TODO above.

@@ -91,7 +91,7 @@ def submit(
     if not args.revision:
         print(colored(f"No --revision given, so submitting the current commit of {args.model}: {revision}", "yellow"))
     if is_private:
-        print(colored(f"{args.model} is private, so the organizers cannot rerun it. Make it public so that they can.", "yellow"))
+        print(colored(f"{args.model} is private, so give the organizers access to it, or make it public. They need it to evaluate the model.", "yellow"))
 
     details = {
         "name": args.name or folder,

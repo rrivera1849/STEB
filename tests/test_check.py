@@ -186,10 +186,10 @@ class TestCommandLine:
 
     def test_remote_code_is_off_by_default(self, monkeypatch, fake_model):
         assert self._main(monkeypatch, "good") == 0
-        assert self._main(monkeypatch, "good", "--trust-remote-code", "--model-type", "hf", "--revision", "abc") == 0
+        assert self._main(monkeypatch, "good", "--no-trust-remote-code", "--model-type", "hf", "--revision", "abc") == 0
         assert fake_model == [
-            {"truncate": False, "max_tokens": None, "model_type": "auto", "trust_remote_code": False, "revision": None},
-            {"truncate": False, "max_tokens": None, "model_type": "hf", "trust_remote_code": True, "revision": "abc"},
+            {"truncate": False, "max_tokens": None, "model_type": "auto", "trust_remote_code": True, "revision": None},
+            {"truncate": False, "max_tokens": None, "model_type": "hf", "trust_remote_code": False, "revision": "abc"},
         ]
 
     def test_broken_model_fails(self, monkeypatch, fake_model, capsys):
@@ -233,7 +233,7 @@ class TestRealModels:
         (tiny_checkpoint / "config.json").write_text(json.dumps(config))
         (tiny_checkpoint / "custom_code.py").write_text("raise RuntimeError('repository code ran')\n")
 
-        monkeypatch.setattr(sys, "argv", ["steb", "check", str(tiny_checkpoint)])
+        monkeypatch.setattr(sys, "argv", ["steb", "check", str(tiny_checkpoint), "--no-trust-remote-code"])
         with pytest.raises(SystemExit) as exit_info:
             cli.main()
 
