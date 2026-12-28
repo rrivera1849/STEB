@@ -9,11 +9,11 @@ import os
 from typing import List, Optional, Union
 
 import numpy as np
-import spacy
 import lftk
 from tqdm import tqdm
 
 from .base import STEBModel
+from .spacy_pipeline import load_spacy_pipeline
 
 
 def _search_feature_keys(**kwargs) -> List[str]:
@@ -121,7 +121,7 @@ class LFTKModel(STEBModel):
         # Disable parser and NER — surface/POS features only need the tagger.
         # Use the rule-based sentencizer instead of the dependency parser for
         # sentence boundaries, which is much faster.
-        self._nlp = spacy.load(spacy_model, disable=["ner", "textcat", "parser"])
+        self._nlp = load_spacy_pipeline(spacy_model, disable=["ner", "textcat", "parser"])
         self._nlp.max_length = 10_000_000
         self._nlp.add_pipe("sentencizer")
 

@@ -4,6 +4,7 @@ Checks that a built STEB package contains everything it needs at runtime.
 The CI installs STEB in editable mode, which reads files from the clone and
 therefore cannot notice files missing from the wheel.
 """
+import re
 import shutil
 import subprocess
 import sys
@@ -37,7 +38,7 @@ def _list_files(steb_dir: Path) -> set[str]:
 def source_copy(tmp_path_factory) -> Path:
     """Copies the package sources, so that building leaves no files in the repo."""
     source = tmp_path_factory.mktemp("source")
-    for name in ("setup.py", "requirements.txt", "MANIFEST.in"):
+    for name in ("setup.py", "requirements.txt", "MANIFEST.in", "README.md"):
         shutil.copy(REPO_ROOT / name, source / name)
     shutil.copytree(REPO_ROOT / "steb", source / "steb")
 
@@ -75,3 +76,28 @@ def test_source_distribution_contains_requirements(source_copy, tmp_path):
     root = next((tmp_path / "unpacked").iterdir())
     assert (root / "requirements.txt").is_file()
     assert _list_files(source_copy / "steb") - _list_files(root / "steb") == set()
+
+
+def test_requirements_are_accepted_by_pypi():
+    """PyPI rejects packages whose requirements are given as a URL."""
+    requirements = (REPO_ROOT / "requirements.txt").read_text().splitlines()
+    assert [line for line in requirements if "://" in line.split("#")[0]] == []
+
+
+def test_readme_links_are_absolute():
+    """The README is also the PyPI page, where relative links are broken."""
+    links = re.findall(r"\]\(([^)]+)\)", (REPO_ROOT / "README.md").read_text())
+    assert [link for link in links if not link.startswith(("https://", "#"))] == []
+
+
+def test_missing_spacy_pipeline_says_how_to_install_it(monkeypatch):
+    """Without en_core_web_sm, the baselines that need it print the command that installs it."""
+    from steb.models import spacy_pipeline
+
+    def fail(name, disable):
+        raise OSError("[E050] Can't find model")
+
+    monkeypatch.setattr(spacy_pipeline.spacy, "load", fail)
+    monkeypatch.setattr(spacy_pipeline.spacy.util, "is_package", lambda name: False)
+    with pytest.raises(OSError, match="pip install https://.*en_core_web_sm-3.8.0"):
+        spacy_pipeline.load_spacy_pipeline("en_core_web_sm", disable=["ner"])
