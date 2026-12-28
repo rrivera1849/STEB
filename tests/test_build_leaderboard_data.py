@@ -12,7 +12,6 @@ from steb.scoring import Board, BoardEntry, get_board_path, load_boards, score_m
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 
-import build_leaderboard
 import build_leaderboard_data
 from build_leaderboard_data import build_payload, rank_scores, read_model_info, write_payload
 
@@ -265,22 +264,3 @@ def make_shipped_records(
         for (dataset, task), entry in entries.items()
     ]
     return records, boards
-
-
-def test_markdown_tables_come_from_the_payload(tmp_path):
-    records, boards = make_shipped_records("paper", ["m1", "m2"])
-    write_scores(records, tmp_path / "scores.jsonl")
-    expected = score_models(records, boards)
-
-    build_leaderboard.build_from_scores(tmp_path / "scores.jsonl", "paper", tmp_path / "leaderboard.md")
-    tables = build_leaderboard.payload_to_tables(get_payload(records, boards))
-    page = (tmp_path / "leaderboard.md").read_text()
-
-    for model in ("m1", "m2"):
-        assert tables["operational"].loc[model, "STEB_score (avg)"] == expected[model]["operational"].score
-        assert tables["definitional"].loc[model, "Definitional score"] == expected[model]["definitional"].score
-        assert tables["multilingual"].loc[model, "Multilingual score"] == expected[model]["multilingual"].score
-        assert tables["applications"].loc[model, "AI-text detection"] == expected[model]["ai_text_detection"].score
-    assert "AI-text detection, adversarial (not ranked)" in tables["applications"].columns
-    for section in ("## STEB (Operational)", "## STEB (Definitional)", "## Multilingual", "## Applications"):
-        assert section in page

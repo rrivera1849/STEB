@@ -30,11 +30,7 @@ Every dataset comes from its original source, pinned to the exact version the be
 - **Incomplete folders**: an earlier version of the download script could leave a partly filled dataset folder after a failed download. Delete such a folder and run the command again.
 - **`--purge`**: deletes everything in the output directory, including files you added yourself, and downloads it again.
 
-The datasets we built ourselves come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums. While that repository is private, log in first with an account that can read it:
-
-```bash
-hf auth login
-```
+The datasets we built ourselves come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums.
 
 ## Configuration
 

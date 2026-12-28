@@ -26,9 +26,12 @@ theme:
     - content.code.copy
     - toc.follow
 
+not_in_nav: |
+  leaderboard.md
+
 nav:
   - Home: index.md
-  - Leaderboard: leaderboard.md
+  - Leaderboard: https://huggingface.co/spaces/steb-benchmark/steb-leaderboard
   - Getting Started: getting-started.md
   - Shared Task: shared-task.md
   - Usage:

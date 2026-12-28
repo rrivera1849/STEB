@@ -42,7 +42,7 @@ from .benchmark_clustering.manual_cluster import load_manual_clusters
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _CLUSTERS_FILE = _REPO_ROOT / "scripts" / "dataset_clusters.yaml"
 _MODELS_FILE = _REPO_ROOT / "scripts" / "models_all.txt"
-_RESULTS_DIRS = [_REPO_ROOT / "results", _REPO_ROOT / "submitted_results"]
+_RESULTS_DIRS = [_REPO_ROOT / "results"]
 
 THRESHOLD = 0.5
 DEBUG_MAX_MODELS = 5

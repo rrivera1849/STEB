@@ -4,8 +4,7 @@ For every (dataset, task, episode_config) that the boards of a version score,
 loads the data exactly as ``evaluate`` does (same loader, same episode
 settings, same seed) and records its fingerprint (see ``steb.fingerprint``).
 The result is written to ``steb/scoring/boards/<version>_data.json``, which
-``steb score`` and ``scripts/validate_submission.py`` compare each run's
-``data.json`` with.
+``steb score`` and ``steb submit`` compare each run's ``data.json`` with.
 
 The processed-data cache is never read (as with ``--force-reload``), so a
 stale cache cannot leak into the reference. The freshly processed data is
