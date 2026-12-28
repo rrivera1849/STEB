@@ -5,8 +5,8 @@ A submission file holds who submits which model (at an exact commit), and the
 score records of its runs in the ``scores.jsonl`` format, each with the
 fingerprint of the data it evaluated. That is all that scoring needs, so the
 organizers can check a submission and add it to the leaderboard from the file
-alone. A submission enters the shared task if it has a track; otherwise its track
-is None and it is only added to the leaderboard. ``steb submit`` builds the file
+alone. A submission enters the shared task if it has tracks; otherwise its tracks
+are None and it is only added to the leaderboard. ``steb submit`` builds the file
 and opens a pull request with it on ``steb-benchmark/steb-results``, under
 ``submissions/<version>/<user>/<name>.json``.
 """
@@ -34,7 +34,7 @@ from .scoring.collect import RECORD_FIELDS, _is_valid_score
 SUBMISSION_FORMAT = 1
 SUBMISSIONS_REPO_ID = "steb-benchmark/steb-results"
 SUBMISSIONS_FOLDER = "submissions"
-TRACKS = ("applications", "linguistic", "both")
+TRACKS = ("general", "applications", "linguistic")
 
 # Every text field of a submission file and the pattern it must match in full.
 # Names end up in file paths and on the leaderboard page, so they are restricted.
@@ -44,13 +44,10 @@ FIELD_PATTERNS: Dict[str, str] = {
     "hf_id": rf"{NAME_PATTERN}/{NAME_PATTERN}",
     "revision": r"[0-9a-f]{40}",
     "team": r"(?=.*\S)[^\r\n]{1,100}",
-    "track": "|".join(TRACKS),
     "run_command": r"(?=.*\S)[^\r\n]{1,1000}",
     "submitted_by": NAME_PATTERN,
     "version": r"[A-Za-z0-9]+",
 }
-# Fields that must be present, but may be None: no track means not in the shared task.
-OPTIONAL_FIELDS = {"track"}
 
 
 @dataclass
@@ -71,14 +68,16 @@ class SubmissionCheck:
 
 def build_submission(
     records: Sequence[Dict[str, Any]],
-    details: Dict[str, Optional[str]],
+    details: Dict[str, str],
+    tracks: Optional[Sequence[str]],
 ) -> Dict[str, Any]:
     """
     Builds the content of a submission file.
 
     Args:
         records: The model's score records, from ``collect_scores``.
-        details: A value for every field of ``FIELD_PATTERNS``, None for no track.
+        details: A value for every field of ``FIELD_PATTERNS``.
+        tracks: The shared-task tracks it enters, or None if it does not enter the shared task.
 
     Returns:
         The submission. Its records carry the submission's name as model name.
@@ -86,6 +85,7 @@ def build_submission(
     return {
         "format": SUBMISSION_FORMAT,
         **{name: details[name] for name in FIELD_PATTERNS},
+        "tracks": list(tracks) if tracks else None,
         "steb_version": get_steb_version(),
         "submitted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "records": [{**record, "model": details["name"]} for record in records],
@@ -157,8 +157,10 @@ def find_format_errors(
     errors = [
         f"'{name}' is missing or not valid: {submission.get(name)!r}."
         for name, pattern in FIELD_PATTERNS.items()
-        if not is_valid_field(submission, name, pattern)
+        if not isinstance(submission.get(name), str) or not re.fullmatch(pattern, submission[name])
     ]
+    if "tracks" not in submission or not is_valid_tracks(submission["tracks"]):
+        errors.append(f"'tracks' is missing or not valid: {submission.get('tracks')!r}.")
     records = submission.get("records")
     if not isinstance(records, list) or not records:
         return errors + ["It has no results."]
@@ -175,28 +177,21 @@ def find_format_errors(
     return errors
 
 
-def is_valid_field(
-    submission: Dict[str, Any],
-    name: str,
-    pattern: str,
+def is_valid_tracks(
+    tracks: Any,
 ) -> bool:
     """
-    Checks one detail of a submission.
+    Checks the tracks of a submission.
 
     Args:
-        submission: The content of a submission file.
-        name: The field.
-        pattern: The pattern it must match in full.
+        tracks: The tracks.
 
     Returns:
-        True if it is valid.
+        True if they are None (not in the shared task), or one or more different tracks.
     """
-    if name not in submission:
-        return False
-    value = submission[name]
-    if value is None:
-        return name in OPTIONAL_FIELDS
-    return isinstance(value, str) and re.fullmatch(pattern, value) is not None
+    if tracks is None:
+        return True
+    return isinstance(tracks, list) and bool(tracks) and all(tracks.count(t) == 1 and t in TRACKS for t in tracks)
 
 
 def is_valid_record(
@@ -310,16 +305,30 @@ def open_pull_request(
     Returns:
         The URL of the pull request.
     """
-    entry = f"Shared task track: {submission['track']}" if submission["track"] else "Leaderboard only, not in the shared task"
     commit = api.create_commit(
         repo_id=SUBMISSIONS_REPO_ID,
         repo_type="dataset",
         operations=[CommitOperationAdd(path_in_repo=get_path_in_repo(submission), path_or_fileobj=str(path))],
         commit_message=f"Submit {submission['name']} ({submission['team']})",
-        commit_description=f"Model: {submission['hf_id']} at {submission['revision']}\n\n{entry}",
+        commit_description=f"Model: {submission['hf_id']} at {submission['revision']}\n\n{describe_tracks(submission['tracks'])}",
         create_pr=True,
     )
     return commit.pr_url
+
+
+def describe_tracks(
+    tracks: Optional[Sequence[str]],
+) -> str:
+    """
+    Describes what a submission enters.
+
+    Args:
+        tracks: The tracks of the submission.
+
+    Returns:
+        E.g. ``Shared task tracks: general, linguistic``.
+    """
+    return f"Shared task tracks: {', '.join(tracks)}" if tracks else "Leaderboard only, not in the shared task"
 
 
 def get_path_in_repo(

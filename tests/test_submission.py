@@ -22,12 +22,12 @@ BOARDS = load_boards(get_board_path("v1"))
 REFERENCE = {(e["dataset"], e["task"], e["episode_config"]): e for e in
              json.loads(get_data_reference_path("v1").read_text())["entries"]}
 COMMIT = "a" * 40
+TRACKS = ["general", "linguistic"]
 DETAILS = {
     "name": "my-model",
     "hf_id": "org/my-model",
     "revision": COMMIT,
     "team": "Team A",
-    "track": "both",
     "run_command": "steb org/my-model --preset shared-task",
     "submitted_by": "someone",
     "version": "v1",
@@ -67,16 +67,16 @@ def write_results(
 
 
 def test_complete_submission_passes_and_scores_every_board():
-    check = check_submission(build_submission(make_records(), {**DETAILS, "name": "renamed"}))
+    check = check_submission(build_submission(make_records(), {**DETAILS, "name": "renamed"}, TRACKS))
     assert check.errors == []
     assert all(result.score == pytest.approx(50) for result in check.results.values())
     assert len(check.warnings) == 1 and "hate_speech" in check.warnings[0]
 
 
 def test_a_submission_must_have_every_run_of_the_preset():
-    one_board = check_submission(build_submission(make_records(["authorship_retrieval"]), DETAILS))
+    one_board = check_submission(build_submission(make_records(["authorship_retrieval"]), DETAILS, TRACKS))
     assert len(one_board.errors) == 1 and "144 run(s) of the shared-task preset are missing" in one_board.errors[0]
-    one_run_missing = check_submission(build_submission(make_records()[1:], DETAILS))
+    one_run_missing = check_submission(build_submission(make_records()[1:], DETAILS, TRACKS))
     assert len(one_run_missing.errors) == 1 and one_run_missing.errors[0].startswith("1 run(s)")
 
 
@@ -84,16 +84,16 @@ def test_other_data_is_an_error():
     records = make_records()
     record = next(r for r in records if "data" in r)
     record["data"]["sha256"] = "0" * 64
-    errors = check_submission(build_submission(records, DETAILS)).errors
+    errors = check_submission(build_submission(records, DETAILS, TRACKS)).errors
     assert len(errors) == 1 and f"{record['dataset']} {record['task']}" in errors[0]
 
 
 @pytest.mark.parametrize("field, value", [
     ("name", "../evil"), ("name", "<b>x</b>"), ("name", ""), ("name", "a\n"), ("hf_id", "no-owner"), ("hf_id", "a/b/c"),
-    ("revision", "main"), ("track", "other"), ("team", "  "), ("team", "a\nb"), ("submitted_by", "a/b"), ("team", None), ("track", ""), ("track", 3),
+    ("revision", "main"), ("tracks", ["other"]), ("tracks", "general"), ("tracks", []), ("tracks", ["general", "general"]), ("tracks", [["general"]]), ("team", "  "), ("team", "a\nb"), ("submitted_by", "a/b"), ("team", None), 
 ])
 def test_invalid_details_are_errors(field, value):
-    submission = {**build_submission(make_records(["authorship_retrieval"]), DETAILS), field: value}
+    submission = {**build_submission(make_records(["authorship_retrieval"]), DETAILS, TRACKS), field: value}
     if field == "name":
         for record in submission["records"]:
             record["model"] = value
@@ -106,15 +106,15 @@ def test_invalid_details_are_errors(field, value):
     {"data": {}}, {"dataset": ["x"]},
 ])
 def test_malformed_results_are_errors(change):
-    submission = build_submission(make_records(["authorship_retrieval"]), DETAILS)
+    submission = build_submission(make_records(["authorship_retrieval"]), DETAILS, TRACKS)
     submission["records"][0].update(change)
     assert check_submission(submission).errors == ["Result #0 is malformed."]
 
 
 def test_other_malformed_files_are_errors():
-    submission = build_submission(make_records(["authorship_retrieval"]), DETAILS)
-    no_track = {key: value for key, value in submission.items() if key != "track"}
-    assert "'track'" in check_submission(no_track).errors[0]
+    submission = build_submission(make_records(["authorship_retrieval"]), DETAILS, TRACKS)
+    no_tracks = {key: value for key, value in submission.items() if key != "tracks"}
+    assert "'tracks'" in check_submission(no_tracks).errors[0]
     assert check_submission([]).errors and check_submission({}).errors
     assert check_submission({**submission, "records": []}).errors
     assert "repeats" in check_submission({**submission, "records": submission["records"] * 2}).errors[0]
@@ -132,7 +132,7 @@ def save(
 
 
 def test_merged_submissions_reach_the_leaderboard(tmp_path):
-    submission = build_submission(make_records(), DETAILS)
+    submission = build_submission(make_records(), DETAILS, TRACKS)
     save(tmp_path, submission)
     baseline = [{**record, "model": "baseline"} for record in make_records()]
     submissions = load_submissions(tmp_path / "submissions", "v1")
@@ -141,16 +141,16 @@ def test_merged_submissions_reach_the_leaderboard(tmp_path):
     assert set(payload["models"]) == {"baseline", "my-model"}
     assert payload["models"]["my-model"]["url"] == f"https://huggingface.co/org/my-model/tree/{COMMIT}"
     assert info["my-model"]["category"] == leaderboard.SHARED_TASK_CATEGORY
-    _, info = leaderboard.add_submissions(baseline, {}, [{**submission, "track": None}])
+    _, info = leaderboard.add_submissions(baseline, {}, [{**submission, "tracks": None}])
     assert info["my-model"]["category"] == leaderboard.COMMUNITY_CATEGORY
-    assert (payload["models"]["my-model"]["team"], payload["models"]["my-model"]["track"]) == ("Team A", "both")
-    assert payload["models"]["baseline"]["track"] is None
+    assert (payload["models"]["my-model"]["team"], payload["models"]["my-model"]["tracks"]) == ("Team A", TRACKS)
+    assert payload["models"]["baseline"]["tracks"] is None
     with pytest.raises(ValueError, match="already on the leaderboard"):
         leaderboard.add_submissions([{**baseline[0], "model": "my-model"}], {}, submissions)
 
 
 def test_merged_submissions_must_have_unique_names_and_their_own_path(tmp_path):
-    submission = build_submission(make_records(), DETAILS)
+    submission = build_submission(make_records(), DETAILS, TRACKS)
     save(tmp_path / "a", submission)
     save(tmp_path / "a", {**submission, "submitted_by": "other"})
     with pytest.raises(ValueError, match="also named"):
@@ -167,13 +167,14 @@ class FakeApi:
     """Stands in for ``HfApi`` and records what would be sent."""
 
     commits: list = []
+    private = False
 
     def whoami(self):
         return {"name": "someone"}
 
     def model_info(self, hf_id, revision):
         assert (hf_id, revision) == ("org/my-model", "main")
-        return SimpleNamespace(sha=COMMIT, private=False)
+        return SimpleNamespace(sha=COMMIT, private=self.private)
 
     def create_commit(self, **kwargs):
         self.commits.append(kwargs)
@@ -197,7 +198,7 @@ def run_submit(monkeypatch, tmp_path):
     return run
 
 
-ARGUMENTS = ("results", "--model", "org/my-model", "--team", "Team A", "--track", "both")
+ARGUMENTS = ("results", "--model", "org/my-model", "--team", "Team A", "--track", *TRACKS)
 
 
 def test_submit_opens_a_pull_request_with_one_file(run_submit, tmp_path, capsys):
@@ -224,12 +225,12 @@ def test_missing_details_are_asked_for_on_a_terminal_only(run_submit, monkeypatc
     assert "Give --team" in capsys.readouterr().err
     assert run_submit("results", "--model", "org/my-model", "--team", "Team A") == 1
     assert "Give --track or --no-shared-task" in capsys.readouterr().err
-    answers = iter(["Team A", "maybe", "y", "wrong", "both", "y"])
+    answers = iter(["Team A", "maybe", "y", "wrong", "general, linguistic", "y"])
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
     monkeypatch.setattr("builtins.input", lambda prompt: next(answers))
     assert run_submit("results", "--model", "org/my-model") == 0
     assert len(FakeApi.commits) == 1
-    assert "Shared task track: both" in FakeApi.commits[0]["commit_description"]
+    assert "Shared task tracks: general, linguistic" in FakeApi.commits[0]["commit_description"]
 
 
 def test_submission_outside_the_shared_task_has_no_track(run_submit, tmp_path, monkeypatch):
@@ -239,10 +240,17 @@ def test_submission_outside_the_shared_task_has_no_track(run_submit, tmp_path, m
     assert run_submit("results", "--model", "org/my-model") == 0
     assert "not in the shared task" in FakeApi.commits[0]["commit_description"]
     path = tmp_path / "my-model.submission.json"
-    assert json.loads(path.read_text())["track"] is None
+    assert json.loads(path.read_text())["tracks"] is None
     assert run_submit("--check", str(path)) == 0
     assert run_submit(*ARGUMENTS[:5], "--no-shared-task", "--yes") == 0
     assert run_submit(*ARGUMENTS, "--no-shared-task", "--yes") == 2
+
+
+def test_private_models_can_be_submitted(run_submit, monkeypatch, capsys):
+    monkeypatch.setattr(FakeApi, "private", True)
+    assert run_submit(*ARGUMENTS, "--yes") == 0
+    assert "give the organizers access" in capsys.readouterr().out
+    assert len(FakeApi.commits) == 1
 
 
 def test_bad_results_are_not_submitted(run_submit, tmp_path):

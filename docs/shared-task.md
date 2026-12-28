@@ -7,14 +7,15 @@ You check your model, run exactly what is scored, score yourself locally, and th
 
 | Track | `--track` | Ranked by |
 |---|---|---|
-| (a) Application-oriented style representations | `applications` | Each application on its own: AI-text detection, authorship verification (all, and the hard cases alone) and authorship retrieval |
-| (b) Linguistically grounded style representations | `linguistic` | The definitional score |
+| General-purpose style representations | `general` | The operational score, over all six STEB tasks |
+| Application-oriented style representations | `applications` | Each application on its own: AI-text detection, authorship verification (all, and the hard cases alone) and authorship retrieval |
+| Linguistically grounded style representations | `linguistic` | The definitional score |
 
-You can enter one track or both.
+You can enter one or more tracks with the same model.
 
-- **Every submission must complete the `shared-task` preset**, whichever track it enters. `steb submit` refuses incomplete results.
+- **Every submission must complete the `shared-task` preset**, whichever tracks it enters. `steb submit` refuses incomplete results.
 - There are no limits on compute or training data.
-- The organizers also evaluate the submitted models on private datasets, so they need access to your model. It can be public, or in a private Hugging Face organization that they can read.
+- The organizers also evaluate the submitted models on private datasets, so they need access to your model. It can be public, or in a private Hugging Face organization that they can read. `steb submit` accepts private models.
 - The revision you submit is the one that is evaluated.
 
 | Date | |
@@ -28,6 +29,8 @@ You can enter one track or both.
 | June 12, 2027 | Camera-ready |
 
 Deadlines are 23:59 AoE (UTC-12). The [workshop site](https://stylematters.info/shared-task.html) has the latest dates.
+
+**Contact:** Rafael A. Rivera Soto, <rafaelriverasoto@jhu.edu>
 
 ## 1. Install
 
@@ -156,7 +159,7 @@ steb submit my_results --model "<org/your-model>" --revision <commit>
 `steb submit`:
 
 1. scores your results as `steb score` does, and stops if a run evaluated other data than the reference, or if a run of the `shared-task` preset is missing;
-2. asks for your team or author name, whether you are submitting to the shared task and, if so, for your track;
+2. asks for your team or author name, whether you are submitting to the shared task and, if so, in which tracks;
 3. writes everything to one file, `<name>.submission.json`: these details, your Hugging Face user name, and the metrics and data fingerprint of every run;
 4. shows you what it will send and, once you confirm, opens a pull request with that file on [`steb-benchmark/steb-results`](https://huggingface.co/datasets/steb-benchmark/steb-results).
 
@@ -169,7 +172,7 @@ Do not put anything private in these fields: the pull request is as visible as t
 | `--revision` | The commit you evaluated. Default: the model's current commit, which is printed |
 | `--name` | The name on the leaderboard. Default: the model's name |
 | `--team` | Your team or author name, instead of being asked |
-| `--track` | Submit to this track of the shared task, instead of being asked: `applications`, `linguistic` or `both` |
+| `--track` | Submit to these tracks of the shared task, instead of being asked: one or more of `general`, `applications` and `linguistic` |
 | `--no-shared-task` | Submit to the leaderboard only, instead of being asked |
 | `--run-command` | How to reproduce your results, if you used other options than `--preset shared-task` |
 | `--dry-run` | Check and write the file, but send nothing |

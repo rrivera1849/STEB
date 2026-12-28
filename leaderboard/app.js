@@ -43,6 +43,12 @@ const DEFAULT_APPLICATION = "ai_text_detection";
 // or only those of the listed boards.
 const TRACKS = [
   {
+    id: "general",
+    title: "General-purpose track",
+    tab: "operational",
+    note: "Entries are ranked by the operational score.",
+  },
+  {
     id: "applications",
     title: "Applications track",
     tab: "applications",
@@ -240,14 +246,14 @@ function render() {
 
 // One table per track. Entries are ranked among each other, without the baselines.
 function renderShared() {
-  const entries = Object.keys(DATA.models).filter((model) => DATA.models[model].track);
+  const entries = Object.keys(DATA.models).filter((model) => DATA.models[model].tracks);
   document.getElementById("shared-empty").hidden = entries.length > 0;
   const container = document.getElementById("shared-tracks");
   container.replaceChildren();
   if (!entries.length) return;
 
   for (const track of TRACKS) {
-    const models = entries.filter((model) => [track.id, "both"].includes(DATA.models[model].track));
+    const models = entries.filter((model) => DATA.models[model].tracks.includes(track.id));
     container.appendChild(el("h2", {}, [track.title]));
     if (!models.length) {
       container.appendChild(el("p", { className: "note" }, ["No entries yet."]));

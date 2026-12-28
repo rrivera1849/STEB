@@ -7,7 +7,7 @@ import argparse
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from huggingface_hub import HfApi
 from huggingface_hub.errors import HfHubHTTPError, LocalTokenNotFoundError, RepositoryNotFoundError
@@ -23,18 +23,14 @@ from steb.submission import (
     SubmissionCheck,
     build_submission,
     check_submission,
+    describe_tracks,
+    is_valid_tracks,
     open_pull_request,
     read_submission,
     resolve_model,
     write_submission,
 )
 from steb.utils import RESULTS_DIR
-
-# Asked for on the terminal when the option is not given.
-QUESTIONS: Dict[str, str] = {
-    "team": "Team or author name",
-    "track": f"Track ({', '.join(TRACKS)})",
-}
 
 
 def run_submit_command(
@@ -100,10 +96,9 @@ def submit(
         "run_command": args.run_command or f'steb "{args.model}" --preset shared-task --revision {revision}',
         "submitted_by": user,
         "version": args.version,
-        "team": args.team or ask("team"),
-        "track": resolve_track(args),
+        "team": args.team or ask_team(),
     }
-    submission = build_submission(records, details)
+    submission = build_submission(records, details, resolve_tracks(args))
     check = print_check(submission, check_submission(submission))
     for warning in find_token_cap_runs([args.results_dir], [folder]):
         print(colored(warning, "yellow"))
@@ -143,7 +138,7 @@ def create_submit_parser() -> argparse.ArgumentParser:
     parser.add_argument("--name", help="Name on the leaderboard (letters, digits, '.', '_', '-'). Default: the model's name.")
     parser.add_argument("--team", help="Team or author name. Asked for if not given.")
     shared_task = parser.add_mutually_exclusive_group()
-    shared_task.add_argument("--track", choices=TRACKS, help="Submit to this track of the shared task. Asked for if not given.")
+    shared_task.add_argument("--track", nargs="+", choices=TRACKS, help="Submit to these tracks of the shared task. Asked for if not given.")
     shared_task.add_argument("--no-shared-task", action="store_true", help="Submit to the leaderboard only.")
     parser.add_argument("--run-command", help="How to reproduce the results, if you used other options than the default.")
     parser.add_argument("--version", default=DEFAULT_VERSION, help=f"Board version (default {DEFAULT_VERSION}).")
@@ -155,17 +150,17 @@ def create_submit_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def resolve_track(
+def resolve_tracks(
     args: argparse.Namespace,
-) -> Optional[str]:
+) -> Optional[List[str]]:
     """
-    Finds out whether the model enters the shared task, and in which track.
+    Finds out whether the model enters the shared task, and in which tracks.
 
     Args:
         args: The parsed arguments.
 
     Returns:
-        The track, or None if the model is only for the leaderboard.
+        The tracks, or None if the model is only for the leaderboard.
 
     Raises:
         ValueError: If neither option is given and there is no terminal to ask on.
@@ -176,33 +171,33 @@ def resolve_track(
         raise ValueError("Give --track or --no-shared-task: there is no terminal to ask for it.")
     while True:
         answer = input("Are you submitting to the shared task? [y/n] ").strip().lower()
-        if answer in ("y", "yes"):
-            return ask("track")
         if answer in ("n", "no"):
             return None
+        if answer in ("y", "yes"):
+            break
         print(colored("Answer y or n.", "yellow"))
+    while True:
+        tracks = input(f"Which tracks? One or more of {', '.join(TRACKS)}: ").lower().replace(",", " ").split()
+        if tracks and is_valid_tracks(tracks):
+            return tracks
+        print(colored("Not a valid answer, try again.", "yellow"))
 
 
-def ask(
-    name: str,
-) -> str:
+def ask_team() -> str:
     """
-    Asks for a detail on the terminal until the answer is valid.
-
-    Args:
-        name: A key of ``QUESTIONS``.
+    Asks for the team name on the terminal until the answer is valid.
 
     Returns:
-        The answer.
+        The team name.
 
     Raises:
         ValueError: If there is no terminal to ask on.
     """
     if not sys.stdin.isatty():
-        raise ValueError(f"Give --{name.replace('_', '-')}: there is no terminal to ask for it.")
+        raise ValueError("Give --team: there is no terminal to ask for it.")
     while True:
-        answer = input(f"{QUESTIONS[name]}: ").strip()
-        if re.fullmatch(FIELD_PATTERNS[name], answer):
+        answer = input("Team or author name: ").strip()
+        if re.fullmatch(FIELD_PATTERNS["team"], answer):
             return answer
         print(colored("Not a valid answer, try again.", "yellow"))
 
@@ -224,7 +219,8 @@ def print_check(
     if check.results:
         print()
         for name in FIELD_PATTERNS:
-            print(f"{name.replace('_', ' '):<14} {submission[name] or 'none (leaderboard only, not in the shared task)'}")
+            print(f"{name.replace('_', ' '):<14} {submission[name]}")
+        print(describe_tracks(submission["tracks"]))
         print(f"\n{'Board':<34} {'Score':>7}")
         for board_id, result in check.results.items():
             print(f"{board_id:<34} {format_score(result.score):>7}")
