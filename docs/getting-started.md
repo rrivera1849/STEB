@@ -5,12 +5,22 @@
 STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `python3.12` below if your default is older.
 
 ```bash
+python3 -m venv steb-env  # Python 3.11 or newer
+source steb-env/bin/activate
+pip install "git+https://github.com/rrivera1849/STEB.git"
+```
+
+To change the code or add datasets, install from a clone instead:
+
+```bash
 git clone https://github.com/rrivera1849/STEB.git
 cd STEB
-python3 -m venv venv  # Python 3.11 or newer
+python3 -m venv venv
 source venv/bin/activate
 pip install -e .
 ```
+
+Two baselines, `lftk` and the TF-IDF n-gram model, also need a spaCy pipeline. They print the command that installs it if it is missing.
 
 ## Downloading Datasets
 

@@ -9,15 +9,23 @@ STEB is a framework for evaluating style text embeddings across a variety of tas
 STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `python3.12` below if your default is older.
 
 ```bash
-git clone https://github.com/rrivera1849/STEB.git
-cd STEB
-python3 -m venv venv  # Python 3.11 or newer
-source venv/bin/activate
-pip install -e .
+python3 -m venv steb-env  # Python 3.11 or newer
+source steb-env/bin/activate
+pip install "git+https://github.com/rrivera1849/STEB.git"
 steb download
 ```
 
-`steb download` gets every dataset of the current benchmark version (v1) from its original source, pinned to the exact version the benchmark was scored on: a checksum for each downloaded file, a commit for each GitHub repository and a revision for each Hugging Face dataset. Each dataset is checked against its pinned hash before it is kept, so a source that has changed is reported instead of silently giving other data. The list is in [`steb/downloads/manifests/v1.yaml`](steb/downloads/manifests/v1.yaml). It needs `git` and about 7 GB of disk space, and saves to `~/.local/share/steb/raw_datasets` by default.
+To change the code or add datasets, install from a clone instead:
+
+```bash
+git clone https://github.com/rrivera1849/STEB.git
+cd STEB
+python3 -m venv venv
+source venv/bin/activate
+pip install -e .
+```
+
+`steb download` gets every dataset of the current benchmark version (v1) from its original source, pinned to the exact version the benchmark was scored on: a checksum for each downloaded file, a commit for each GitHub repository and a revision for each Hugging Face dataset. Each dataset is checked against its pinned hash before it is kept, so a source that has changed is reported instead of silently giving other data. The list is in [`steb/downloads/manifests/v1.yaml`](https://github.com/rrivera1849/STEB/blob/main/steb/downloads/manifests/v1.yaml). It needs `git` and about 7 GB of disk space, and saves to `~/.local/share/steb/raw_datasets` by default.
 
 Datasets we built ourselves come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums.
 
@@ -121,7 +129,7 @@ processed_dataset_dir = /path/to/processed_datasets
 
 For the full reference — CLI flags, task descriptions, supported model types, dataset config schema, and guides for adding new models or datasets, see:
 
-**[STEB Documentation](https://rrivera1849.github.io/STEB/)** *(also browsable as Markdown under [`docs/`](docs/))*
+**[STEB Documentation](https://rrivera1849.github.io/STEB/)** *(also browsable as Markdown under [`docs/`](https://github.com/rrivera1849/STEB/tree/main/docs))*
 
 ## Submitting your model
 
@@ -137,7 +145,7 @@ steb submit my_results --model "<org/your-model>"                              #
 
 `steb submit` checks your results and opens a pull request on [`steb-benchmark/steb-results`](https://huggingface.co/datasets/steb-benchmark/steb-results).
 It asks whether you are entering the [StyleMatters shared task](https://stylematters.info/shared-task.html); if not, your model is only added to the leaderboard.
-The [Shared Task Walkthrough](docs/shared-task.md) explains each step in detail, for both cases.
+The [Shared Task Walkthrough](https://rrivera1849.github.io/STEB/shared-task/) explains each step in detail, for both cases.
 
 ## Citation
 
@@ -157,4 +165,4 @@ If you use STEB in your research, please cite:
 
 ## License
 
-STEB is released under the [Apache License 2.0](LICENSE).
+STEB is released under the [Apache License 2.0](https://github.com/rrivera1849/STEB/blob/main/LICENSE).

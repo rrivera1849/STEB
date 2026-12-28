@@ -17,11 +17,11 @@ import os
 import pickle
 from typing import List, Optional, Tuple, Union
 import numpy as np
-import spacy
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 from .base import STEBModel
 from .loading import RemoteCodeError
+from .spacy_pipeline import load_spacy_pipeline
 
 
 class TFIDFNGModel(STEBModel):
@@ -93,7 +93,7 @@ class TFIDFNGModel(STEBModel):
         self._pos_ngram_range = pos_ngram_range
 
         # Lazy spaCy load
-        self._nlp = spacy.load(spacy_model, disable=["ner", "textcat"])
+        self._nlp = load_spacy_pipeline(spacy_model, disable=["ner", "textcat"])
         # Handle long retrieval-style concatenations (episode_size=-1) without E088.
         # Parser/NER are disabled, so raising max_length is safe for this model.
         self._nlp.max_length = max(self._nlp.max_length, 3_000_000)

@@ -250,13 +250,12 @@ function renderShared() {
   document.getElementById("shared-empty").hidden = entries.length > 0;
   const container = document.getElementById("shared-tracks");
   container.replaceChildren();
-  if (!entries.length) return;
 
   for (const track of TRACKS) {
     const models = entries.filter((model) => DATA.models[model].tracks.includes(track.id));
     container.appendChild(el("h2", {}, [track.title]));
     if (!models.length) {
-      container.appendChild(el("p", { className: "note" }, ["No entries yet."]));
+      container.appendChild(el("p", { className: "note" }, [`${track.note} No entries yet.`]));
       continue;
     }
     const columns = getColumns(track.tab).filter((c) => !track.boards || track.boards.includes(c.board.id));
