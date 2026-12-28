@@ -7,7 +7,7 @@ STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `p
 ```bash
 python3 -m venv steb-env  # Python 3.11 or newer
 source steb-env/bin/activate
-pip install "git+https://github.com/rrivera1849/STEB.git"
+pip install steb
 ```
 
 To change the code or add datasets, install from a clone instead:
