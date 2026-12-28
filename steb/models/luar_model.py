@@ -7,6 +7,7 @@ from transformers import AutoModel, AutoTokenizer
 
 from .base import STEBModel, resolve_token_limit
 from .chunking import chunk_text
+from .loading import hub_kwargs, refuse_remote_code
 
 
 class LUARModel(STEBModel):
@@ -20,6 +21,8 @@ class LUARModel(STEBModel):
         model_name_or_path: str,
         truncate: bool = False,
         max_tokens: Optional[int] = None,
+        trust_remote_code: bool = True,
+        revision: Optional[str] = None,
     ):
         """
         Initializes the LUARModel.
@@ -30,10 +33,16 @@ class LUARModel(STEBModel):
                 of chunking. Default False preserves chunk expansion.
             max_tokens: Optional per-text token cap. Capped at the model's
                 native maximum.
+            trust_remote_code: Whether code from the model repository may run.
+            revision: Optional Hub revision (branch, tag or commit) to load.
         """
         self.model_name_or_path = model_name_or_path
-        self.model = AutoModel.from_pretrained(model_name_or_path, trust_remote_code=True)
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name_or_path, trust_remote_code=True)
+        self.trust_remote_code = trust_remote_code
+        self.revision = revision
+        refuse_remote_code(model_name_or_path, trust_remote_code, revision)
+        kwargs = hub_kwargs(trust_remote_code, revision)
+        self.model = AutoModel.from_pretrained(model_name_or_path, **kwargs)
+        self.tokenizer = AutoTokenizer.from_pretrained(model_name_or_path, **kwargs)
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model.to(self.device)
         self.model.eval()

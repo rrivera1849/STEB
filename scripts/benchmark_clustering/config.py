@@ -2,16 +2,7 @@
 from dataclasses import dataclass
 from typing import Dict, List, Literal, Optional, Tuple
 
-
-# Maps task name -> primary metric
-TASK_METRICS: Dict[str, str] = {
-    "clustering": "v_measure",
-    "all_to_all_pair_classification": "auc",
-    "pre_defined_pair_classification": "auc",
-    "order_alignment": "distractor_acc_mean",
-    "retrieval": "mrr",
-    "probing": "average",
-}
+from steb.scoring import TASK_METRICS
 
 # Recognised --oa_variant values for cluster YAML entries.
 # Each maps the variant name to the metric used for the order_alignment task
@@ -85,6 +76,16 @@ NON_ENGLISH_DATASETS = {
     "pan18_cross_domain_authorship_attribution_italian",
     "pan18_cross_domain_authorship_attribution_polish",
     "pan18_cross_domain_authorship_attribution_spanish",
+    # AuthBench
+    "authbench_attribution_ar",
+    "authbench_attribution_de",
+    "authbench_attribution_es",
+    "authbench_attribution_fr",
+    "authbench_attribution_hi",
+    "authbench_attribution_ja",
+    "authbench_attribution_ko",
+    "authbench_attribution_ru",
+    "authbench_attribution_zh",
 }
 
 EXCLUDED_DATASETS = SEMANTIC_DATASETS | NON_ENGLISH_DATASETS

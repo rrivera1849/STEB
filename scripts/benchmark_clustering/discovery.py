@@ -6,11 +6,6 @@ top-level scalar metrics keyed by (dataset, task, episode_config) used
 by the manual-cluster and Excel-export paths. Two small consumer
 helpers (`_warn_missing_metric`, `_resolve_metric_for_entry`) live
 here too because they're shared between those downstream paths.
-
-Both discovery functions also scan a sibling ``submitted_results/`` tree
-at the repository root when it exists, merging community submissions
-into the same matrix. Maintainer-owned results win on collisions, so
-``submitted_results/`` can only add coverage, never overwrite it.
 """
 import json
 import sys
@@ -28,26 +23,6 @@ from .config import (
     OA_VARIANT_METRICS,
     TASK_METRICS,
 )
-
-# Location of the community-submitted results tree, relative to the repo
-# root. ``benchmark_clustering`` auto-ingests this directory when it
-# exists; see the "Submitting your model" section of the project README
-# for the contribution flow.
-_PROJECT_ROOT = Path(__file__).resolve().parents[2]
-_SUBMITTED_RESULTS_DIR = _PROJECT_ROOT / "submitted_results"
-
-
-def _results_dirs_to_scan(results_dir: str) -> List[Path]:
-    """Return the ordered list of roots discovery should scan.
-
-    The maintainer-supplied ``results_dir`` comes first so it wins on any
-    (dataset, model, episode_config, task) collision with the
-    community-submitted tree.
-    """
-    roots = [Path(results_dir)]
-    if _SUBMITTED_RESULTS_DIR.exists() and _SUBMITTED_RESULTS_DIR != roots[0]:
-        roots.append(_SUBMITTED_RESULTS_DIR)
-    return roots
 
 
 def _warn_missing_metric(
@@ -119,7 +94,7 @@ def discover_scores(
     supported_datasets = set(get_supported_datasets(task_name))
     scores: Dict[str, Dict[str, float]] = {}
 
-    for results_path in _results_dirs_to_scan(results_dir):
+    for results_path in [Path(results_dir)]:
         if not results_path.exists():
             continue
 
@@ -207,7 +182,7 @@ def discover_all_scores(
     # Collect: (dataset, task, episode_config) -> {model: metrics_dict}
     rows: Dict[Tuple[str, str, str], Dict[str, Dict[str, Any]]] = {}
 
-    for results_path in _results_dirs_to_scan(results_dir):
+    for results_path in [Path(results_dir)]:
         if not results_path.exists():
             continue
 

@@ -68,7 +68,7 @@ class TestDispatch:
 
         registry = get_model_registry()
         monkeypatch.setitem(registry, "sentence_transformer", DummySTModel)
-        monkeypatch.setattr(steb_core, "is_sentence_transformer_model", lambda _: True)
+        monkeypatch.setattr(steb_core, "is_sentence_transformer_model", lambda *_: True)
 
         model = get_model("some/st-only-model")
         assert isinstance(model, DummySTModel)

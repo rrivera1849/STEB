@@ -2,26 +2,32 @@
 
 STEB is a framework for evaluating style text embeddings across a variety of tasks and datasets. It is modular and extensible, making it straightforward to add new models, datasets, and evaluation tasks. Read the paper [here](https://arxiv.org/abs/2606.31741). STEB also includes [AuthBench](https://arxiv.org/abs/2609.06771), a large-scale multilingual authorship retrieval benchmark, as ten per-language datasets with built-in length and topic breakdowns — see [Running AuthBench in STEB](#running-authbench-in-steb) below.
 
-**[Leaderboard](https://rrivera1849.github.io/STEB/leaderboard/)** ([also on Hugging Face](https://huggingface.co/spaces/steb-benchmark/steb-leaderboard)) — current results for every benchmarked model under both the Operational and Definitional STEB scores. New submissions land here automatically when a contributor's PR merges; see [Submitting your model](#submitting-your-model) below.
+**[Leaderboard](https://huggingface.co/spaces/steb-benchmark/steb-leaderboard)**: current results for every benchmarked model, with the operational and definitional STEB scores, multilingual and application scores, and results on every dataset. See [Submitting your model](#submitting-your-model) to add yours.
 
 ## Installation
+
+STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `python3.12` below if your default is older.
 
 ```bash
 git clone https://github.com/rrivera1849/STEB.git
 cd STEB
-python3 -m venv venv
+python3 -m venv venv  # Python 3.11 or newer
 source venv/bin/activate
 pip install -e .
-./download_datasets.sh
+steb download
 ```
 
-The `download_datasets.sh` script invokes Python tools (`gdown`, etc.) declared in `requirements.txt`, so the venv must be active when running it. Use `--purge` to force a clean re-download.
+`steb download` gets every dataset of the current benchmark version (v1) from its original source, pinned to the exact version the benchmark was scored on: a checksum for each downloaded file, a commit for each GitHub repository and a revision for each Hugging Face dataset. Each dataset is checked against its pinned hash before it is kept, so a source that has changed is reported instead of silently giving other data. The list is in [`steb/downloads/manifests/v1.yaml`](steb/downloads/manifests/v1.yaml). It needs `git` and about 7 GB of disk space, and saves to `~/.local/share/steb/raw_datasets` by default.
 
-To download to a non-default location, pass the target directory as an argument. You then need to tell STEB where to look, either via the `STEB_RAW_DATASETS_DIR` environment variable or via `config.ini` (see [Configuration](#configuration)):
+Datasets we built ourselves come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums.
+
+If a download fails, the command continues with the other datasets, lists what is missing at the end and exits with status 1. Run it again to retry only the missing datasets. `steb download --verify` checks what is already downloaded, `--only <name>` limits the download to some datasets, and `--purge` deletes everything in the output directory, including files you added yourself, and downloads it again. `./download_datasets.sh` still works and runs `steb download`.
+
+To use another location, tell STEB where to look, either via the `STEB_RAW_DATASETS_DIR` environment variable or via `config.ini` (see [Configuration](#configuration)). `steb download` then saves there too:
 
 ```bash
-./download_datasets.sh /path/to/raw_datasets
 export STEB_RAW_DATASETS_DIR=/path/to/raw_datasets
+steb download
 ```
 
 ## Quick Start
@@ -88,7 +94,7 @@ STEB resolves four directory paths from environment variables, a `config.ini` fi
 
 | Variable | `config.ini` key | Default | Description |
 |---|---|---|---|
-| `STEB_RAW_DATASETS_DIR` | `raw_datasets_dir` | `./raw_datasets` | Raw downloaded datasets |
+| `STEB_RAW_DATASETS_DIR` | `raw_datasets_dir` | `~/.local/share/steb/raw_datasets` | Raw downloaded datasets |
 | `STEB_RESULTS_DIR` | `results_dir` | `./results` | Evaluation results |
 | `STEB_PROCESSED_DATA_DIR` | `processed_dataset_dir` | `~/.local/share/steb/processed_datasets` | Processed dataset cache |
 
@@ -119,25 +125,19 @@ For the full reference — CLI flags, task descriptions, supported model types, 
 
 ## Submitting your model
 
-To get your model on the [public leaderboard](https://rrivera1849.github.io/STEB/leaderboard/), the short version is:
+To get your model on the [leaderboard](https://huggingface.co/spaces/steb-benchmark/steb-leaderboard):
 
 ```bash
-./scripts/download_results.sh                                   # 1. fetch the leaderboard raw scores
-STEB_RESULTS_DIR=./submitted_results steb "<org/your-model>"    # 2. run your STEB model
-python -m scripts.benchmark_clustering                          # 3. regenerate STEB scores
-# 4. open scores.xlsx, and see your models standing under the STEB_operational and STEB_definitional sheets
-# 5. append a 4-key entry to SUBMISSIONS.yaml, add yourself to scripts/models_all.txt
-python scripts/validate_submission.py                           # 5. validate, then open the PR
+steb check "<org/your-model>"                                                  # 1. check that it loads and embeds correctly
+steb "<org/your-model>" --preset shared-task --output-folder my_results        # 2. run everything that is scored
+steb score my_results                                                          # 3. see your scores
+hf auth login                                                                  # 4. log in to Hugging Face, with write access
+steb submit my_results --model "<org/your-model>"                              # 5. submit
 ```
 
-The `SUBMISSIONS.yaml` entry is:
-
-```yaml
-- short_name: <your-short-name>
-  hf_id: <org/your-model>
-  run_command: steb "<org/your-model>"
-  contributor: <your-github-handle>
-```
+`steb submit` checks your results and opens a pull request on [`steb-benchmark/steb-results`](https://huggingface.co/datasets/steb-benchmark/steb-results).
+It asks whether you are entering the [StyleMatters shared task](https://stylematters.info/shared-task.html); if not, your model is only added to the leaderboard.
+The [Shared Task Walkthrough](docs/shared-task.md) explains each step in detail, for both cases.
 
 ## Citation
 

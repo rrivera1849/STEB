@@ -38,6 +38,25 @@ def compute_correlation_matrix(
     return pd.DataFrame(corr, index=df.columns, columns=df.columns)
 
 
+def compute_linkage(
+    corr_matrix: pd.DataFrame,
+) -> np.ndarray:
+    """Cluster datasets hierarchically (Ward) on their Spearman distance.
+
+    Args:
+        corr_matrix: Pairwise Spearman correlation matrix.
+
+    Returns:
+        The linkage matrix from hierarchical clustering.
+    """
+    #   Correlation is between -1, and 1, so dist is between 0, and 2
+    dist = np.clip(1 - corr_matrix.values, 0, 2)
+    #   Forget about self-correlations (diagonal)
+    np.fill_diagonal(dist, 0)
+    dist = (dist + dist.T) / 2
+    return linkage(squareform(dist), method="ward")
+
+
 def plot_dendrogram(
     corr_matrix: pd.DataFrame,
     task_name: str,
@@ -53,12 +72,7 @@ def plot_dendrogram(
     Returns:
         The linkage matrix from hierarchical clustering.
     """
-    #   Correlation is between -1, and 1, so dist is between 0, and 2
-    dist = np.clip(1 - corr_matrix.values, 0, 2)
-    #   Forget about self-correlations (diagonal)
-    np.fill_diagonal(dist, 0)
-    dist = (dist + dist.T) / 2
-    Z = linkage(squareform(dist), method="ward")
+    Z = compute_linkage(corr_matrix)
 
     fig, ax = plt.subplots(figsize=(max(10, len(corr_matrix) * 0.8), 6))
     dendrogram(Z, labels=corr_matrix.columns.tolist(), ax=ax, leaf_rotation=90, leaf_font_size=9)

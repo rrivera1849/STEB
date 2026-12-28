@@ -32,5 +32,4 @@ jobs:
           python -m pytest tests/ \
             --ignore=tests/test_retrieval.py \
             --ignore=tests/test_stel_dataset.py \
-            --ignore=tests/test_causal_model.py \
             -v

@@ -21,6 +21,7 @@ import spacy
 from sklearn.feature_extraction.text import TfidfVectorizer
 
 from .base import STEBModel
+from .loading import RemoteCodeError
 
 
 class TFIDFNGModel(STEBModel):
@@ -52,6 +53,8 @@ class TFIDFNGModel(STEBModel):
         char_ngram_range: Tuple[int, int] = (3, 5),
         tok_ngram_range: Tuple[int, int] = (1, 3), #1,4
         pos_ngram_range: Tuple[int, int] = (1, 3), #1,4
+        trust_remote_code: bool = True,
+        revision: Optional[str] = None,
     ) -> None:
         """
         Args:
@@ -69,9 +72,19 @@ class TFIDFNGModel(STEBModel):
                 Batch size for spaCy's `nlp.pipe`.
             char_ngram_range, tok_ngram_range, pos_ngram_range:
                 n-gram ranges for the three TF-IDF vectorizers.
+            trust_remote_code:
+                If False, refuses pre-fitted vectorizer files. They are pickles,
+                and unpickling can run any code the file contains.
+            revision:
+                Accepted for API compatibility; ignored.
         """
-        del truncate, max_tokens
+        del truncate, max_tokens, revision
         self.model_name_or_path = model_name_or_path
+        if model_name_or_path.partition(":")[2] and not trust_remote_code:
+            raise RemoteCodeError(
+                model_name_or_path,
+                "pre-fitted vectorizers are pickle files, which can run any code when loaded",
+            )
 
         self._spacy_model = spacy_model
         self._batch_size = batch_size

@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional, Union
 from datasets import load_dataset
 from termcolor import colored
 
+from .downloads.manifest import pinned_hf_revision
 from .utils import PROCESSED_DATA_DIR, RAW_DATASETS_DIR
 
 
@@ -137,6 +138,9 @@ class DatasetLoader:
 
         if self.config["type"] == "huggingface":
             loader_kwargs = dict(self.config["loader_kwargs"])
+            revision = pinned_hf_revision(loader_kwargs["path"])
+            if revision:
+                loader_kwargs["revision"] = revision
             dataset_iter = load_dataset(**loader_kwargs)
         elif self.config["type"] == "custom":
             loader_module = importlib.import_module(loader_module_name)

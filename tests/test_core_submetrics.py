@@ -2,6 +2,8 @@ import json
 import os
 import tempfile
 
+import numpy as np
+
 from steb import core
 
 
@@ -91,6 +93,27 @@ def test_evaluate_submetrics_predicate_filters_using_metadata():
     assert task.calls == [(["e1", "e2", "e3"], ["a_query", "b_target", "c_target"])]
 
 
+def test_evaluate_submetrics_skips_bucket_without_queries():
+    """A bucket no query falls in is skipped, not run with zero queries (AuthBench Hindi has no short queries)."""
+    processed_data = (["e1", "e2", "e3"], ["a_query", "b_target", "c_target"])
+    metadata = [
+        {"length_bucket": "long", "is_query": True},
+        {"length_bucket": "short", "is_query": False},
+        {"length_bucket": "long", "is_query": False},
+    ]
+    submetrics_config = {
+        "length_short": {"field": "length_bucket", "value": "short", "sides": "query"},
+        "length_long": {"field": "length_bucket", "value": "long", "sides": "query"},
+    }
+    task = _FakeTask()
+
+    result = core._evaluate_submetrics(submetrics_config, processed_data, task, metadata=metadata)
+
+    assert result["length_short"] == {"skipped": "no queries with length_bucket = 'short'"}
+    assert result["length_long"] == {"n": 3}
+    assert len(task.calls) == 1
+
+
 def test_evaluate_submetrics_predicate_without_metadata_reports_error():
     processed_data = (["e1"], ["a_query"])
     submetrics_config = {"length_short": {"field": "length_bucket", "value": "short"}}
@@ -112,3 +135,34 @@ def test_evaluate_submetrics_literal_list_still_works_without_metadata():
 
     assert result["tweets_only"] == {"n": 1}
     assert task.calls == [(["e1"], ["tweets"])]
+
+
+def test_evaluate_inline_submetrics_without_data_dir(monkeypatch, tmp_path):
+    """Hugging Face datasets have no data_dir, but can still define inline submetrics."""
+    class StubLoader:
+        n_episodes_per_class = 2
+        config = {"type": "huggingface"}
+
+        def __init__(self, **kwargs):
+            pass
+
+        def load(self):
+            return {label: [[f"{label} 1"], [f"{label} 2"]] for label in ("tweets", "switchboard", "bible")}
+
+    class StubModel:
+        model_name_or_path = "stub"
+
+        def embed_multiple(self, episodes, batch_size, show_progress=False):
+            return np.random.default_rng(0).normal(size=(len(episodes), 4))
+
+    monkeypatch.setattr(core, "DatasetLoader", StubLoader)
+    result = core.evaluate(
+        StubModel(),
+        ["corpus-of-diverse-styles"],
+        task_name="clustering",
+        output_folder=str(tmp_path),
+    )
+
+    assert result["failures"] == []
+    metrics_path = tmp_path / "corpus-of-diverse-styles" / "stub" / "1_2" / "clustering" / "metrics.json"
+    assert "tweets_vs_switchboard" in json.loads(metrics_path.read_text())["submetrics"]
