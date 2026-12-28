@@ -143,6 +143,8 @@ def test_merged_submissions_reach_the_leaderboard(tmp_path):
     assert info["my-model"]["category"] == leaderboard.SHARED_TASK_CATEGORY
     _, info = leaderboard.add_submissions(baseline, {}, [{**submission, "track": None}])
     assert info["my-model"]["category"] == leaderboard.COMMUNITY_CATEGORY
+    assert (payload["models"]["my-model"]["team"], payload["models"]["my-model"]["track"]) == ("Team A", "both")
+    assert payload["models"]["baseline"]["track"] is None
     with pytest.raises(ValueError, match="already on the leaderboard"):
         leaderboard.add_submissions([{**baseline[0], "model": "my-model"}], {}, submissions)
 

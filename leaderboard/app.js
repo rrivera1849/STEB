@@ -39,6 +39,22 @@ const MAIN_BOARDS = {
 };
 const DEFAULT_APPLICATION = "ai_text_detection";
 
+// The Shared task tab has one table per track, with the columns of another tab.
+const TRACKS = [
+  {
+    id: "applications",
+    title: "Applications track",
+    tab: "applications",
+    note: "Entries are ranked on each application separately. Click an application to rank by it.",
+  },
+  {
+    id: "linguistic",
+    title: "Linguistic track",
+    tab: "attributes",
+    note: "Entries are ranked by the definitional score.",
+  },
+];
+
 const VERSION_NOTES = {
   v1: (data) => `Shared-task version: ${countDatasets(data)} datasets, boards frozen ${data.frozen_date || "(unknown)"}. ` +
     "The causal language models were rerun after a padding fix, so their scores differ from the paper.",
@@ -60,8 +76,7 @@ const TAB_NOTES = {
 const state = {
   version: DEFAULT_VERSION,
   tab: DEFAULT_TAB,
-  sortKey: null,
-  sortDir: -1,
+  sorts: {}, // table id (a tab or a track) -> { key, dir }
   filter: "",
   category: "",
   expanded: new Set(),
@@ -131,7 +146,7 @@ function getColumns(tab) {
     isScore: false,
   }));
   // The board score comes first, right after the model, so it is never cut off.
-  return [scoreColumn(board, spec.scoreLabel), ...columns];
+  return [{ ...scoreColumn(board, spec.scoreLabel), isMain: true }, ...columns];
 }
 
 function scoreColumn(board, label) {
@@ -144,6 +159,7 @@ function scoreColumn(board, label) {
     metrics: board.metrics,
     ranked: board.ranked,
     isScore: true,
+    isMain: false, // the score that the whole table is about
   };
 }
 
@@ -151,12 +167,27 @@ function defaultSortKey(tab) {
   return tab === "applications" ? `${DEFAULT_APPLICATION}:score` : `${MAIN_BOARDS[tab].board}:score`;
 }
 
-// The rank shown is always a board's official rank. In Applications it is
-// the rank on the sorted board, or on AI-text detection when the sorted
-// column is not ranked.
-function getRankBoard(columns, sortColumn) {
-  if (state.tab !== "applications") return columns[0].board;
-  return sortColumn && sortColumn.ranked ? sortColumn.board : DATA.boardsById[DEFAULT_APPLICATION];
+// A table's sort order, set to its default if it has none or its column is gone.
+function getSort(tableId, tab, columns) {
+  const sort = state.sorts[tableId];
+  if (!sort || !columns.some((c) => c.key === sort.key)) state.sorts[tableId] = { key: defaultSortKey(tab), dir: -1 };
+  return state.sorts[tableId];
+}
+
+// The column whose score gives the rank: the main score, or in Applications
+// the sorted application. Unranked columns cannot be sorted by.
+function getRankColumn(columns, sort) {
+  return columns.find((c) => c.isMain) || columns.find((c) => c.key === sort.key);
+}
+
+// Ranks some models among each other. Tied scores share a rank, as in rank_scores
+// of scripts/build_leaderboard_data.py.
+function rankModels(models, column) {
+  const scores = models.map((m) => getValue(column, m)).filter((v) => v !== null);
+  return Object.fromEntries(models.map((model) => {
+    const value = getValue(column, model);
+    return [model, value === null ? null : 1 + scores.filter((s) => s > value).length];
+  }));
 }
 
 function getValue(column, model) {
@@ -188,45 +219,75 @@ function render() {
   const isShared = state.tab === "shared";
   document.getElementById("board-view").hidden = isShared;
   document.getElementById("shared-view").hidden = !isShared;
-  if (isShared) return;
+  if (isShared) {
+    renderShared();
+    return;
+  }
 
   const columns = getColumns(state.tab);
-  if (!columns.some((c) => c.key === state.sortKey)) {
-    state.sortKey = defaultSortKey(state.tab);
-    state.sortDir = -1;
-  }
-  const sortColumn = columns.find((c) => c.key === state.sortKey);
-  const rankBoard = getRankBoard(columns, sortColumn);
+  const sort = getSort(state.tab, state.tab, columns);
+  const allModels = Object.keys(DATA.models);
+  const models = allModels.filter((model) =>
+    model.toLowerCase().includes(state.filter) && (!state.category || DATA.models[model].category === state.category));
 
   document.getElementById("tab-note").textContent = TAB_NOTES[state.tab];
-  renderHead(columns, rankBoard);
-  renderBody(columns, sortColumn, rankBoard);
+  renderHead(document.getElementById("table-head"), columns, sort, false);
+  renderBody(document.getElementById("table-body"), columns, sort, models, allModels, false);
   renderColumnsInfo(columns);
 }
 
-function renderHead(columns, rankBoard) {
-  const head = document.getElementById("table-head");
+// One table per track. Entries are ranked among each other, without the baselines.
+function renderShared() {
+  const entries = Object.keys(DATA.models).filter((model) => DATA.models[model].track);
+  document.getElementById("shared-empty").hidden = entries.length > 0;
+  const container = document.getElementById("shared-tracks");
+  container.replaceChildren();
+  if (!entries.length) return;
+
+  for (const track of TRACKS) {
+    const models = entries.filter((model) => [track.id, "both"].includes(DATA.models[model].track));
+    container.appendChild(el("h2", {}, [track.title]));
+    if (!models.length) {
+      container.appendChild(el("p", { className: "note" }, ["No entries yet."]));
+      continue;
+    }
+    const columns = getColumns(track.tab);
+    const sort = getSort(track.id, track.tab, columns);
+    const head = el("tr");
+    const body = el("tbody");
+    renderHead(head, columns, sort, true);
+    renderBody(body, columns, sort, models, models, true);
+    container.append(
+      el("p", { className: "note" }, [`${track.note} Ranks are among the entries of this track.`]),
+      el("div", { className: "table-scroll" }, [el("table", {}, [el("thead", {}, [head]), body])]),
+    );
+  }
+}
+
+function renderHead(head, columns, sort, showTeam) {
+  const rankBoard = getRankColumn(columns, sort).board;
   head.replaceChildren(
     el("th", { className: "left static", title: `Rank on ${rankBoard.title}` }, ["Rank"]),
     el("th", { className: "left static" }, ["Model"]),
+    ...(showTeam ? [el("th", { className: "left static" }, ["Team"])] : []),
   );
   for (const column of columns) {
     const datasets = getDatasets(column);
     const th = el("th", {
-      className: column.isScore && state.tab !== "applications" ? "score-col" : "",
+      className: column.isMain ? "score-col" : "",
       title: `${datasets.length} datasets · metric: ${column.metrics.join(", ")}` + (column.ranked ? "" : " · not ranked"),
     }, [column.label + (column.ranked ? "" : " (not ranked)")]);
     th.appendChild(el("span", { className: "count" }, [`${datasets.length} datasets`]));
     if (!column.ranked) {
       th.classList.add("unranked");
     } else {
-      if (column.key === state.sortKey) {
+      if (column.key === sort.key) {
         th.classList.add("sorted");
-        th.appendChild(el("span", { className: "arrow" }, [state.sortDir === -1 ? "▼" : "▲"]));
+        th.appendChild(el("span", { className: "arrow" }, [sort.dir === -1 ? "▼" : "▲"]));
       }
       th.addEventListener("click", () => {
-        if (state.sortKey === column.key) state.sortDir *= -1;
-        else { state.sortKey = column.key; state.sortDir = -1; }
+        sort.dir = sort.key === column.key ? -sort.dir : -1;
+        sort.key = column.key;
         render();
       });
     }
@@ -234,46 +295,42 @@ function renderHead(columns, rankBoard) {
   }
 }
 
-function renderBody(columns, sortColumn, rankBoard) {
-  const models = Object.keys(DATA.models).filter((model) => {
-    const info = DATA.models[model];
-    return model.toLowerCase().includes(state.filter) && (!state.category || info.category === state.category);
-  });
-  models.sort((a, b) => compareValues(getValue(sortColumn, a), getValue(sortColumn, b)) || a.localeCompare(b));
+// Ranks, best and second best are taken over rankedModels, so filtering does not move them.
+function renderBody(body, columns, sort, models, rankedModels, showTeam) {
+  const sortColumn = columns.find((c) => c.key === sort.key);
+  const sorted = [...models].sort((a, b) =>
+    compareValues(getValue(sortColumn, a), getValue(sortColumn, b), sort.dir) || a.localeCompare(b));
+  const highlights = Object.fromEntries(columns.map((c) => [c.key, getBestSecond(c, rankedModels)]));
+  const ranks = rankModels(rankedModels, getRankColumn(columns, sort));
 
-  // Best and second best are taken over all models, so filtering does not move them.
-  const highlights = Object.fromEntries(columns.map((c) => [c.key, getBestSecond(c)]));
-  const rankResults = DATA.resultsByBoard[rankBoard.id];
-
-  const body = document.getElementById("table-body");
   body.replaceChildren();
-  for (const model of models) {
+  for (const model of sorted) {
     const expanded = state.expanded.has(model);
     const row = el("tr", { className: "model-row" });
-    const rank = rankResults[model] ? rankResults[model].rank : null;
-    row.appendChild(el("td", { className: "left rank" }, [rank === null ? "—" : String(rank)]));
-    row.appendChild(renderModelCell(model, expanded));
+    row.appendChild(el("td", { className: "left rank" }, [ranks[model] === null ? "—" : String(ranks[model])]));
+    row.appendChild(renderModelCell(model, expanded, !showTeam));
+    if (showTeam) row.appendChild(el("td", { className: "left" }, [DATA.models[model].team]));
     for (const column of columns) row.appendChild(renderValueCell(column, model, highlights[column.key]));
     body.appendChild(row);
-    if (expanded) body.appendChild(renderDetail(model, columns, columns.length + 2));
+    if (expanded) body.appendChild(renderDetail(model, columns, row.children.length));
   }
 }
 
-function compareValues(a, b) {
+function compareValues(a, b, dir) {
   if (a === null && b === null) return 0;
   if (a === null) return 1;
   if (b === null) return -1;
-  return (a - b) * state.sortDir;
+  return (a - b) * dir;
 }
 
-function getBestSecond(column) {
+function getBestSecond(column, models) {
   if (!column.ranked) return {};
-  const values = [...new Set(Object.keys(DATA.models).map((m) => getValue(column, m)).filter((v) => v !== null))]
+  const values = [...new Set(models.map((m) => getValue(column, m)).filter((v) => v !== null))]
     .sort((a, b) => b - a);
   return { best: values[0], second: values[1] };
 }
 
-function renderModelCell(model, expanded) {
+function renderModelCell(model, expanded, showCategory) {
   const info = DATA.models[model];
   const toggle = el("button", { className: "expand", title: "Show per-dataset scores" }, [expanded ? "▾" : "▸"]);
   toggle.addEventListener("click", () => {
@@ -284,7 +341,7 @@ function renderModelCell(model, expanded) {
     ? el("a", { className: "model-link", href: info.url, target: "_blank", rel: "noopener" }, [model])
     : el("span", {}, [model]);
   const cell = el("td", { className: "left model" }, [el("div", { className: "model-name" }, [toggle, name])]);
-  if (info.category) cell.appendChild(el("span", { className: "category" }, [info.category]));
+  if (showCategory && info.category) cell.appendChild(el("span", { className: "category" }, [info.category]));
   return cell;
 }
 
@@ -295,7 +352,7 @@ function renderValueCell(column, model, highlight) {
     const lacking = result ? countLacking(column, result) : column.entries.length;
     return el("td", { className: "null", title: `${lacking} of ${column.entries.length} entries missing` }, ["—"]);
   }
-  const cell = el("td", { className: column.isScore && state.tab !== "applications" ? "score-col" : "" }, [value.toFixed(2)]);
+  const cell = el("td", { className: column.isMain ? "score-col" : "" }, [value.toFixed(2)]);
   if (!column.ranked) cell.classList.add("unranked-cell");
   else if (value === highlight.best) cell.classList.add("best");
   else if (value === highlight.second) cell.classList.add("second");
@@ -311,7 +368,7 @@ function countLacking(column, result) {
 function renderDetail(model, columns, span) {
   const container = el("div");
   for (const column of columns) {
-    if (column.isScore && state.tab !== "applications") continue;
+    if (column.isMain) continue;
     if (column.level === "axis") continue;
     container.appendChild(el("h3", {}, [column.isScore ? column.board.title : column.label]));
     container.appendChild(renderEntryTable(model, column));
@@ -363,7 +420,7 @@ function renderColumnsInfo(columns) {
   const list = document.getElementById("columns-info");
   list.replaceChildren();
   for (const column of columns) {
-    if (column.isScore && state.tab !== "applications") continue;
+    if (column.isMain) continue;
     const datasets = getDatasets(column);
     list.appendChild(el("dt", {}, [column.label + (column.ranked ? "" : " (not ranked)")]));
     list.appendChild(el("dd", {}, [`${datasets.length} datasets · metric: ${column.metrics.join(", ")} · ${datasets.join(", ")}`]));
@@ -424,7 +481,7 @@ document.querySelectorAll("#versions button").forEach((button) => {
 document.querySelectorAll("#tabs .tab").forEach((button) => {
   button.addEventListener("click", () => {
     state.tab = button.dataset.tab;
-    state.sortKey = null;
+    state.sorts = {};
     render();
   });
 });

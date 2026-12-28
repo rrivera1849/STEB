@@ -155,6 +155,8 @@ def add_submissions(
         s["name"]: {
             "url": f"https://huggingface.co/{s['hf_id']}/tree/{s['revision']}",
             "category": SHARED_TASK_CATEGORY if s["track"] else COMMUNITY_CATEGORY,
+            "team": s["team"],
+            "track": s["track"],
         }
         for s in submissions
     }
@@ -182,7 +184,8 @@ def build_payload(
         boards: Board definitions from ``load_boards``.
         version: The board version, e.g. ``"v1"``.
         model_info: Maps short model name to its ``url`` and ``category``,
-            from ``read_model_info``. Models absent from it get None.
+            from ``read_model_info``, and for submissions also its ``team`` and
+            shared-task ``track``. Whatever is absent from it is None.
         frozen_date: The date the boards were frozen, if known.
         scores_file: The name of the scores file, recorded for reference.
         progress_bar: Whether to show a progress bar.
@@ -206,6 +209,8 @@ def build_payload(
             model: {
                 "url": model_info.get(model, {}).get("url"),
                 "category": model_info.get(model, {}).get("category"),
+                "team": model_info.get(model, {}).get("team"),
+                "track": model_info.get(model, {}).get("track"),
             }
             for model in models
         },
