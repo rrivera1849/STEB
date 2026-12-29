@@ -100,7 +100,8 @@ def get_runs(
     """
     path = root / "runs.json"
     if path.exists():
-        return [(dataset, task) for dataset, task in json.loads(path.read_text())]
+        runs = [(dataset, task) for dataset, task in json.loads(path.read_text())]
+        return runs[:1] if debug else runs
     return list(DEBUG_RUNS if debug else RUNS)
 
 
