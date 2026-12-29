@@ -1,0 +1,157 @@
+"""Tests for the comparison of scores between environments: the rule, and what must never count as a match."""
+import json
+import sys
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts" / "compare_environments"))
+
+import report
+import run
+from steb.presets import get_shared_task_config
+from steb.scoring import TASK_METRICS
+
+DATASETS = [dataset for dataset, _ in run.RUNS]
+BAD = DATASETS[4]
+
+
+@pytest.fixture
+def records():
+    """Three records of a model that scores the same everywhere: reference, repeat and candidate."""
+    runs = {
+        name: {"score": 0.5, "error": None, "batch_size": 32, "data": {"sha256": name}} for name in DATASETS
+    }
+    record = {"load": {"ok": True, "info": {"dtype": "torch.float32"}}, "runs": runs}
+    return [deepcopy(record) for _ in range(3)]
+
+
+def test_same_scores_match(records):
+    result = report.judge_model(*records)
+    assert result["status"] == report.MATCH
+    assert len(result["runs"]) == 9
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_tolerance_is_half_a_point(records, sign):
+    records[2]["runs"][BAD]["score"] = 0.5 + sign * 0.005
+    assert report.judge_model(*records)["status"] == report.MATCH
+    records[2]["runs"][BAD]["score"] = 0.5 + sign * 0.00501
+    result = report.judge_model(*records)
+    assert result["status"] == report.DIFFERENT
+    assert [name for name, one in result["runs"].items() if one["status"] != report.MATCH] == [BAD]
+
+
+def test_noise_never_widens_the_tolerance(records):
+    """A difference above the tolerance does not match, also if the noise is nearly as large."""
+    records[1]["runs"][BAD]["score"] = 0.5049
+    records[2]["runs"][BAD]["score"] = 0.5051
+    assert report.judge_model(*records)["status"] == report.DIFFERENT
+
+
+def test_noise_above_tolerance_is_not_a_match(records):
+    """Even if the candidate equals the reference."""
+    records[1]["runs"][BAD]["score"] = 0.51
+    result = report.judge_model(*records)
+    assert result["status"] == report.NOISY
+    assert result["noise"] == pytest.approx(0.01)
+
+
+@pytest.mark.parametrize("failed, status", [
+    ([2], report.NO_CANDIDATE_LOAD),
+    ([0, 1], report.NO_REFERENCE_LOAD),
+    ([1], report.NO_REFERENCE_LOAD),
+    ([0, 1, 2], report.NO_LOAD),
+])
+def test_failed_load_is_not_a_match(records, failed, status):
+    for index in failed:
+        records[index] = {"load": {"ok": False, "error": "KeyError"}, "runs": {}}
+    assert report.judge_model(*records)["status"] == status
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_missing_results_are_not_a_match(records, index):
+    without_run = deepcopy(records)
+    del without_run[index]["runs"][BAD]
+    assert report.judge_model(*without_run)["status"] == report.INCOMPLETE
+
+    unfinished = deepcopy(records)
+    unfinished[index]["load"] = None
+    assert report.judge_model(*unfinished)["status"] == report.INCOMPLETE
+
+    records[index] = None
+    assert report.judge_model(*records)["status"] == report.INCOMPLETE
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+@pytest.mark.parametrize("change", [
+    {"score": float("nan")}, {"score": None}, {"score": 1.5}, {"error": "IndexError"},
+])
+def test_invalid_scores_are_not_a_match(records, index, change):
+    records[index]["runs"][BAD].update(change)
+    assert report.judge_model(*records)["status"] == report.FAILED_RUN
+
+
+@pytest.mark.parametrize("change", [{"batch_size": 8}, {"data": {"sha256": "other"}}])
+def test_different_setups_are_not_a_match(records, change):
+    records[2]["runs"][BAD].update(change)
+    assert report.judge_model(*records)["status"] == report.INCOMPLETE
+
+
+def _write(root: Path, arm: str, model: str, record: dict) -> None:
+    """Stores a record where ``run.py`` does."""
+    path = run.get_record_path(root, arm, model)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(record))
+
+
+def test_report_needs_every_model(records, tmp_path):
+    (tmp_path / "models.json").write_text(json.dumps({"good": {}, "broken": {}}))
+    broken = {"load": {"ok": False, "error": "KeyError: 'qwen3_5'"}, "runs": {}}
+    for arm, record in zip("abc", records):
+        _write(tmp_path, arm, "good", record)
+        _write(tmp_path, arm, "broken", record if arm == "c" else broken)
+
+    text = report.format_report(tmp_path, "a", "b", "c")
+    assert "1 of 2 models match" in text
+    assert "Allow both versions: no" in text
+    assert "broken, a, load: KeyError: 'qwen3_5'" in text
+
+    _write(tmp_path, "a", "broken", records[0])
+    _write(tmp_path, "b", "broken", records[1])
+    assert "Allow both versions: yes" in report.format_report(tmp_path, "a", "b", "c")
+
+
+def test_runs_cover_all_tasks_and_are_on_the_board():
+    """The scores compared are the primary board metrics, at the board's episode configuration."""
+    assert {task for _, task in run.RUNS} == set(TASK_METRICS)
+    assert {**report.SCORE_METRICS, "clustering": None} == {**TASK_METRICS, "clustering": None}
+    board = {(name, item["task"]) for item in get_shared_task_config()["config"]["tasks"] for name in item["datasets"]}
+    assert set(run.RUNS) <= board
+
+
+def test_lower_batch_size_repeats_every_arm(records, tmp_path):
+    """If one environment runs out of memory, the others run again at the smaller size."""
+    record = {**records[0], "check": []}
+    _write(tmp_path, "a", "model", record)
+    assert run.is_complete(tmp_path, "a", "model")
+
+    assert run.lower_batch_size(tmp_path, "model", BAD, failed=32) == 8
+    assert not run.is_complete(tmp_path, "a", "model")
+
+    record["runs"][BAD]["batch_size"] = 8
+    _write(tmp_path, "a", "model", record)
+    assert run.is_complete(tmp_path, "a", "model")
+    assert run.lower_batch_size(tmp_path, "model", BAD, failed=1) is None
+
+
+def test_lock_is_exclusive(tmp_path, monkeypatch):
+    path = tmp_path / "locks" / "job"
+    monkeypatch.setattr(run.socket, "gethostname", lambda: "here")
+    assert run.lock(path)
+    path.write_text("elsewhere 1")
+    assert not run.lock(path)
+    # Left behind by a process of this host that no longer runs.
+    path.write_text("here 999999999")
+    assert run.lock(path)
