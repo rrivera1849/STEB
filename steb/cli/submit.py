@@ -10,11 +10,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from huggingface_hub import HfApi
-from huggingface_hub.errors import HfHubHTTPError, LocalTokenNotFoundError, RepositoryNotFoundError
-from requests.exceptions import RequestException
+from huggingface_hub.errors import LocalTokenNotFoundError, RepositoryNotFoundError
 from termcolor import colored
 
 from steb.cli.score import DEFAULT_VERSION, find_token_cap_runs, format_score, get_model_folder_name
+from steb.hub_errors import HUB_REQUEST_ERRORS
 from steb.scoring import collect_scores, get_board_path, load_boards
 from steb.submission import (
     FIELD_PATTERNS,
@@ -53,8 +53,7 @@ def run_submit_command(
         return submit(args)
     except (EOFError, KeyboardInterrupt):
         return fail("Cancelled, nothing was submitted.")
-    except (ValueError, OSError) as error:
-        # Hugging Face and network errors are OSErrors.
+    except (ValueError, OSError, *HUB_REQUEST_ERRORS) as error:
         return fail(describe_error(error))
 
 
@@ -253,7 +252,7 @@ def describe_error(
         return f"Hugging Face does not find the model or {SUBMISSIONS_REPO_ID}, or your account cannot see it: {error}"
     if status == 403:
         return f"Your Hugging Face token may not open pull requests. Log in with a token that has write access. ({error})"
-    if isinstance(error, (HfHubHTTPError, RequestException)):
+    if isinstance(error, HUB_REQUEST_ERRORS):
         return f"Hugging Face request failed, try again: {error}"
     return str(error)
 

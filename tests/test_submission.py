@@ -219,6 +219,16 @@ def test_dry_run_name_and_declined_confirmation_send_nothing(run_submit, tmp_pat
     assert FakeApi.commits == []
 
 
+def test_refused_connection_has_a_clean_message(run_submit, monkeypatch, capsys):
+    """Each huggingface_hub generation raises the errors of another HTTP client."""
+    from huggingface_hub import HfApi
+
+    offline = HfApi(endpoint="http://127.0.0.1:9")
+    monkeypatch.setattr(submit_cli.HfApi, "whoami", lambda self: offline.model_info("org/my-model"))
+    assert run_submit(*ARGUMENTS, "--yes") == 1
+    assert "Hugging Face request failed, try again" in capsys.readouterr().err
+
+
 def test_missing_details_are_asked_for_on_a_terminal_only(run_submit, monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
     assert run_submit("results", "--model", "org/my-model") == 1

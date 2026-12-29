@@ -233,7 +233,9 @@ def fetch_hosted(
         PermanentDownloadError: Without access, or if the checksum differs.
     """
     from huggingface_hub import hf_hub_download
-    from huggingface_hub.errors import HfHubHTTPError, RepositoryNotFoundError
+    from huggingface_hub.errors import RepositoryNotFoundError
+
+    from steb.hub_errors import HUB_REQUEST_ERRORS
 
     try:
         local_path = hf_hub_download(
@@ -243,9 +245,10 @@ def fetch_hosted(
             revision=revision,
             local_dir=work_dir,
         )
-    except HfHubHTTPError as error:
+    except HUB_REQUEST_ERRORS as error:
         # Hugging Face reports a private repository as not found.
-        forbidden = error.response is not None and error.response.status_code == 403
+        response = getattr(error, "response", None)
+        forbidden = response is not None and response.status_code == 403
         if forbidden or isinstance(error, RepositoryNotFoundError):
             raise PermanentDownloadError(f"{error}\n{HOSTED_ACCESS_HELP}") from error
         raise DownloadError(str(error)) from error

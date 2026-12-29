@@ -367,6 +367,22 @@ def test_only_missing_access_is_permanent_and_explains_the_login(tmp_path, monke
     assert ("hf auth login" in str(raised.value)) == permanent
 
 
+@pytest.mark.parametrize("error_name", ["CLIENT_ERROR", "LocalEntryNotFoundError"])
+def test_unreachable_hub_is_a_download_error(tmp_path, monkeypatch, error_name):
+    """So that the install is tried again, and the others continue."""
+    import huggingface_hub
+
+    from steb import hub_errors
+
+    def fail(*args, **kwargs):
+        raise getattr(hub_errors, error_name)("Connection refused")
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fail)
+    with pytest.raises(DownloadError, match="Connection refused") as raised:
+        sources.fetch_hosted("data/file.txt", HELLO_SHA256, tmp_path, REVISION)
+    assert not isinstance(raised.value, PermanentDownloadError)
+
+
 #### Installs
 
 
