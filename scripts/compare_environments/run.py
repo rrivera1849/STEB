@@ -537,8 +537,8 @@ def is_temporary(
     message = str(error)
     return (
         isinstance(error, (ConnectionError, TimeoutError))
-        # The clients of huggingface_hub 0.x and 1.x have their own classes, and transformers wraps them.
-        or type(error).__module__.split(".")[0] in ("httpx", "httpcore", "requests")
+        # The HTTP clients of huggingface_hub have their own classes, and transformers wraps them.
+        or type(error).__module__.split(".")[0] in ("httpx", "httpx2", "requests")
         or "couldn't connect to" in message
         or _is_out_of_memory(message)
     )

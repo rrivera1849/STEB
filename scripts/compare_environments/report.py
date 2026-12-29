@@ -7,6 +7,10 @@ match. The reference is run twice, to measure its noise. The noise never widens
 the tolerance: a model whose own noise is above it is not shown to match.
 Anything missing or invalid counts as not matched.
 
+Both environments are allowed if every model that loads in the reference
+matches. A model that cannot load in the reference has nothing to match, so it
+only has to complete all runs in the candidate, and is listed apart.
+
 Usage:
     python scripts/compare_environments/report.py --root DIR --reference T4_run1 --repeat T4_run2 \
         --candidates T5_checkpoint T5_float32
@@ -37,7 +41,7 @@ DIFFERENT = "different"
 NOISY = "noise above tolerance"
 INCOMPLETE = "incomplete"
 FAILED_RUN = "a run fails"
-NO_REFERENCE_LOAD = "does not load in the reference"
+COMPLETES = "loads only in the candidate, completes all runs"
 NO_CANDIDATE_LOAD = "does not load in the candidate"
 NO_LOAD = "loads in neither"
 
@@ -63,11 +67,15 @@ def judge_model(
     """
     if any(record is None or record["load"] is None for record in (reference, repeat, candidate)):
         return {"status": INCOMPLETE, "runs": {}, "worst": None, "noise": None}
-    in_reference = reference["load"]["ok"] and repeat["load"]["ok"]
+    in_reference = reference["load"]["ok"]
     in_candidate = candidate["load"]["ok"]
-    if not (in_reference and in_candidate):
-        status = NO_CANDIDATE_LOAD if in_reference else NO_REFERENCE_LOAD if in_candidate else NO_LOAD
-        return {"status": status, "runs": {}, "worst": None, "noise": None}
+    if repeat["load"]["ok"] != in_reference:
+        # One of the two is not a property of the environment, so nothing is shown.
+        return {"status": INCOMPLETE, "runs": {}, "worst": None, "noise": None}
+    if not in_candidate:
+        return {"status": NO_CANDIDATE_LOAD if in_reference else NO_LOAD, "runs": {}, "worst": None, "noise": None}
+    if not in_reference:
+        return {"status": judge_completion(candidate, datasets), "runs": {}, "worst": None, "noise": None}
 
     runs = {
         dataset: judge_run(*(record["runs"].get(dataset) for record in (reference, repeat, candidate)))
@@ -81,6 +89,44 @@ def judge_model(
         "worst": max((abs(run["difference"]) for run in runs.values() if run["difference"] is not None), default=None),
         "noise": max((abs(run["noise"]) for run in runs.values() if run["noise"] is not None), default=None),
     }
+
+
+def judge_completion(
+    candidate: Dict[str, Any],
+    datasets: Sequence[str],
+) -> str:
+    """
+    Checks a model that loads only in the candidate environment.
+
+    Args:
+        candidate: The record of the candidate environment.
+        datasets: The datasets that must all have a score.
+
+    Returns:
+        ``COMPLETES``, or what is wrong.
+    """
+    runs = [candidate["runs"].get(dataset) for dataset in datasets]
+    if any(run is None for run in runs):
+        return INCOMPLETE
+    if any(run["error"] or not _is_score(run["score"]) for run in runs):
+        return FAILED_RUN
+    return COMPLETES
+
+
+def allows_both(
+    judged: Dict[str, Dict[str, Any]],
+) -> bool:
+    """
+    Decides whether both environments may be allowed.
+
+    Args:
+        judged: The result of ``judge_model`` per model.
+
+    Returns:
+        True if at least one model matches, and the others match or complete.
+    """
+    statuses = [result["status"] for result in judged.values()]
+    return MATCH in statuses and all(status in (MATCH, COMPLETES) for status in statuses)
 
 
 def judge_run(
@@ -177,11 +223,17 @@ def format_report(
         datasets = [name for name in datasets if any(r and name in r["runs"] for rows in records.values() for r in rows)]
     judged = {model: judge_model(*records[model], datasets) for model in models}
     matched = sum(result["status"] == MATCH for result in judged.values())
+    apart = [
+        model for model, (first, second, _) in records.items()
+        if all(record and record["load"] and not record["load"]["ok"] for record in (first, second))
+    ]
     lines = [
         f"## {candidate} against {reference}",
         "",
-        f"{matched} of {len(models)} models match (tolerance {TOLERANCE}). "
-        f"Allow both versions: {'yes' if models and matched == len(models) else 'no'}.",
+        f"{matched} of {len(models) - len(apart)} models that must match do (tolerance {TOLERANCE}). "
+        f"Allow both versions: {'yes' if allows_both(judged) else 'no'}.",
+        "",
+        f"Not loadable in {reference}, so they only have to complete: {', '.join(apart) or 'none'}.",
         "",
         f"| Model | Result | Largest difference | Largest noise | Precision | Loader | Check {reference} | Check {candidate} |",
         "|---|---|---|---|---|---|---|---|",

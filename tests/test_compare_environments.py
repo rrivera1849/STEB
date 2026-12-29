@@ -60,8 +60,8 @@ def test_noise_above_tolerance_is_not_a_match(records):
 
 @pytest.mark.parametrize("failed, status", [
     ([2], report.NO_CANDIDATE_LOAD),
-    ([0, 1], report.NO_REFERENCE_LOAD),
-    ([1], report.NO_REFERENCE_LOAD),
+    ([1], report.INCOMPLETE),
+    ([0], report.INCOMPLETE),
     ([0, 1, 2], report.NO_LOAD),
 ])
 def test_failed_load_is_not_a_match(records, failed, status):
@@ -106,21 +106,48 @@ def _write(root: Path, arm: str, model: str, record: dict) -> None:
     path.write_text(json.dumps(record))
 
 
+def test_models_that_load_only_in_the_candidate(records):
+    """They have nothing to match, but every run must have a score."""
+    records[0] = records[1] = {"load": {"ok": False, "error": "KeyError"}, "runs": {}}
+    assert report.judge_model(*records)["status"] == report.COMPLETES
+
+    failed = deepcopy(records[2])
+    failed["runs"][BAD]["error"] = "IndexError"
+    assert report.judge_model(*records[:2], failed)["status"] == report.FAILED_RUN
+    del failed["runs"][BAD]
+    assert report.judge_model(*records[:2], failed)["status"] == report.INCOMPLETE
+
+
+@pytest.mark.parametrize("statuses, allowed", [
+    ([report.MATCH, report.MATCH], True),
+    ([report.MATCH, report.COMPLETES], True),
+    ([report.COMPLETES], False),
+    ([], False),
+    *[([report.MATCH, status], False) for status in (
+        report.DIFFERENT, report.NOISY, report.INCOMPLETE, report.FAILED_RUN, report.NO_CANDIDATE_LOAD, report.NO_LOAD,
+    )],
+])
+def test_both_versions_are_allowed_only_if_no_model_fails(statuses, allowed):
+    assert report.allows_both({str(i): {"status": status} for i, status in enumerate(statuses)}) == allowed
+
+
 def test_report_needs_every_model(records, tmp_path):
-    (tmp_path / "models.json").write_text(json.dumps({"good": {}, "broken": {}}))
-    broken = {"load": {"ok": False, "error": "KeyError: 'qwen3_5'"}, "runs": {}}
+    (tmp_path / "models.json").write_text(json.dumps({"good": {}, "new": {}}))
+    fails = {"load": {"ok": False, "error": "KeyError: 'qwen3_5'"}, "runs": {}}
     for arm, record in zip("abc", records):
         _write(tmp_path, arm, "good", record)
-        _write(tmp_path, arm, "broken", record if arm == "c" else broken)
+        _write(tmp_path, arm, "new", record if arm == "c" else fails)
 
     text = report.format_report(tmp_path, "a", "b", "c")
-    assert "1 of 2 models match" in text
-    assert "Allow both versions: no" in text
-    assert "broken, a, load: KeyError: 'qwen3_5'" in text
+    assert "1 of 1 models that must match do" in text
+    assert "Allow both versions: yes" in text
+    assert "they only have to complete: new." in text
+    assert "new, a, load: KeyError: 'qwen3_5'" in text
 
-    _write(tmp_path, "a", "broken", records[0])
-    _write(tmp_path, "b", "broken", records[1])
-    assert "Allow both versions: yes" in report.format_report(tmp_path, "a", "b", "c")
+    _write(tmp_path, "c", "good", fails)
+    text = report.format_report(tmp_path, "a", "b", "c")
+    assert "0 of 1 models that must match do" in text
+    assert "Allow both versions: no" in text
 
 
 def test_runs_cover_all_tasks_and_are_on_the_board():
