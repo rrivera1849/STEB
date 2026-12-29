@@ -58,7 +58,8 @@ def test_each_seed_is_fitted_once(blobs, monkeypatch):
 
     monkeypatch.setattr(metrics_module, "MiniBatchKMeans", CountingKMeans)
     calculate_clustering_metrics(*blobs)
-    assert seeds == list(range(42, 42 + N_CLUSTERING_SEEDS))
+    # The docs name these seeds, and means over other seeds are not comparable.
+    assert seeds == list(range(42, 92))
 
 
 def test_separable_and_single_class_data_stay_between_0_and_1():

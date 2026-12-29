@@ -149,7 +149,7 @@ def _calculate_kmeans_v_measure(
         seed: The seed of the fit.
 
     Returns:
-        The V-measure, between 0 and 1.
+        The V-measure.
     """
     kmeans = MiniBatchKMeans(
         n_clusters=n_clusters,

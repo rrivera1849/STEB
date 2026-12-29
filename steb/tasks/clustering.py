@@ -22,7 +22,7 @@ class ClusteringTask(Task):
             distance_mode: "euclidean" (K-Means) or "l1_diff" (for LFTK: L1 norm of |e_i-e_j|).
 
         Returns:
-            A dictionary containing the V-measure score.
+            The V-measure with the first seed, and its mean and standard deviation over all seeds.
         """
         embeddings_flat = np.array([episode[0] for episode in embeddings])
 

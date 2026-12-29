@@ -15,7 +15,7 @@ K-Means depends on its random start, so it runs once for each of 50 fixed seeds 
 
 The scores are deterministic: the same embeddings give the same values.
 `steb score` and `steb submit` keep all three fields, and accept results without the last two.
-Results from STEB 1.0.0 or earlier only have `v_measure`. Run them again with `--force-rerun` to add the others.
+Results made before STEB had the last two only have `v_measure`. Run them again with `--force-rerun` to add the others.
 
 ## CLI
 
