@@ -26,7 +26,7 @@ import sys
 import time
 import traceback
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 # (dataset, task), chosen before any result.
 RUNS: Tuple[Tuple[str, str], ...] = (
@@ -44,6 +44,8 @@ DEBUG_RUNS = RUNS[:1] + RUNS[4:5]
 BATCH_SIZES = (32, 8, 2, 1)
 MAX_ATTEMPTS = 3
 WAIT_SECONDS = 20
+# Part of the error after which a process cannot use its GPU anymore, e.g. an index out of range.
+DEAD_GPU = "device-side assert"
 
 # Embedded and tokenized in every arm, to explain differences. Not scored.
 SAMPLE_TEXTS = (
@@ -335,7 +337,7 @@ def handle_one(
             args.root, args.model, dataset, args.debug,
         ):
             size = get_batch_size(args.root, args.model, dataset, args.debug)
-            result = _run_dataset(args, model, dataset, task, size)
+            result = run_safely(lambda: _run_dataset(args, model, dataset, task, size), task, size)
             if result["out_of_memory"] and lower_batch_size(args.root, args.model, dataset, size, args.debug):
                 print(f"@@@ {dataset}: out of memory at batch size {size}", flush=True)
                 continue
@@ -343,6 +345,44 @@ def handle_one(
             save()
             print(f"@@@ [{number}/{len(runs)}] {args.arm} {args.model} {dataset} {result['seconds']}s "
                   f"batch={size} score={result['score']} {result['error'] or ''}", flush=True)
+            if DEAD_GPU in (result["error"] or ""):
+                # Every later call to the GPU fails in this process, whatever the dataset.
+                for later, later_task in runs[number:]:
+                    record["runs"][later] = {
+                        **result,
+                        "task": later_task,
+                        "batch_size": get_batch_size(args.root, args.model, later, args.debug),
+                        "error": f"not run, because {dataset} failed with: {result['error']}"[:2000],
+                    }
+                save()
+                return
+
+
+def run_safely(
+    run_dataset: Callable[[], Dict[str, Any]],
+    task: str,
+    batch_size: int,
+) -> Dict[str, Any]:
+    """
+    Turns any exception of a run into a failed run, so that it is not mistaken for a missing one.
+
+    Args:
+        run_dataset: Runs the dataset and returns its result.
+        task: The task name.
+        batch_size: The batch size.
+
+    Returns:
+        The result, or one with the error and no score.
+    """
+    try:
+        return run_dataset()
+    except Exception as error:
+        traceback.print_exc()
+        message = f"{type(error).__name__}: {error}"[:2000]
+        return {
+            "task": task, "score": None, "metrics": None, "data": None, "batch_size": batch_size, "seconds": None,
+            "peak_gpu_gb": None, "error": message, "out_of_memory": _is_out_of_memory(message),
+        }
 
 
 def _get_versions() -> Dict[str, Optional[str]]:
@@ -372,8 +412,7 @@ def _load(
     except Exception as error:
         traceback.print_exc()
         # Not a property of the versions: leave the load open, so that it is tried again.
-        temporary = _is_out_of_memory(str(error)) or isinstance(error, ConnectionError)
-        record["load"] = None if temporary else {"ok": False, "error": f"{type(error).__name__}: {error}"[:2000]}
+        record["load"] = None if is_temporary(error) else {"ok": False, "error": f"{type(error).__name__}: {error}"[:2000]}
         print(f"@@@ LOAD FAILED {type(error).__name__}: {str(error)[:300]}", flush=True)
         return None
     info = model.get_load_info()
@@ -481,6 +520,28 @@ def _get_episode_config(
         if item["task"] == task and dataset in item["datasets"]:
             return item["episode_sizes"][0], item["n_episodes_per_class"]
     raise ValueError(f"The board does not score {dataset} on {task}.")
+
+
+def is_temporary(
+    error: Exception,
+) -> bool:
+    """
+    Tells whether a model may load at another time, because the GPU was full or the Hub not reachable.
+
+    Args:
+        error: The error of the load.
+
+    Returns:
+        Whether to try again instead of storing that the model does not load.
+    """
+    message = str(error)
+    return (
+        isinstance(error, (ConnectionError, TimeoutError))
+        # The clients of huggingface_hub 0.x and 1.x have their own classes, and transformers wraps them.
+        or type(error).__module__.split(".")[0] in ("httpx", "httpcore", "requests")
+        or "couldn't connect to" in message
+        or _is_out_of_memory(message)
+    )
 
 
 def _is_out_of_memory(

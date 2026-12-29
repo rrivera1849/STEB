@@ -155,3 +155,50 @@ def test_lock_is_exclusive(tmp_path, monkeypatch):
     # Left behind by a process of this host that no longer runs.
     path.write_text("here 999999999")
     assert run.lock(path)
+
+
+def test_exception_is_a_failed_run(records):
+    """A broken GPU can raise outside ``evaluate``. The run then failed, and is not missing."""
+    def crash():
+        raise RuntimeError("CUDA error: device-side assert triggered")
+
+    result = run.run_safely(crash, "clustering", 32)
+    assert run.DEAD_GPU in result["error"] and not result["out_of_memory"]
+    records[2]["runs"][BAD] = result
+    assert report.judge_model(*records)["status"] == report.FAILED_RUN
+
+
+def test_dead_gpu_ends_the_model_with_every_run_failed(tmp_path, monkeypatch):
+    """The process stops at the first dead GPU, and the record is complete."""
+    calls = []
+
+    def crash(args, model, dataset, task, size):
+        calls.append(dataset)
+        raise RuntimeError("device-side assert triggered")
+
+    def load(record, spec):
+        record["load"] = {"ok": True, "info": {}}
+        return object()
+
+    (tmp_path / "models.json").write_text(json.dumps({"model": {}}))
+    monkeypatch.setattr(run, "_get_versions", dict)
+    monkeypatch.setattr(run, "_load", load)
+    monkeypatch.setattr(run, "_run_diagnostics", lambda record, *_: record.update(check=[]))
+    monkeypatch.setattr(run, "_run_dataset", crash)
+    run.handle_one(run.parse_args(["one", "--root", str(tmp_path), "--arm", "a", "--model", "model"]))
+
+    assert calls == DATASETS[:1]
+    assert run.is_complete(tmp_path, "a", "model")
+    assert all(one["error"] for one in report.read_record(tmp_path, "a", "model")["runs"].values())
+
+
+@pytest.mark.parametrize("error, temporary", [
+    (OSError("We couldn't connect to 'https://huggingface.co' to load the files"), True),
+    (ConnectionError("no network"), True),
+    (RuntimeError("CUDA out of memory. Tried to allocate 2 GiB"), True),
+    (type("ConnectError", (Exception,), {"__module__": "httpx"})("refused"), True),
+    (ValueError("does not recognize this architecture"), False),
+    (OSError("no file named model.safetensors"), False),
+])
+def test_only_temporary_load_errors_are_tried_again(error, temporary):
+    assert run.is_temporary(error) == temporary
