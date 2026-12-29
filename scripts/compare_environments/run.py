@@ -11,6 +11,7 @@ The root folder holds two files:
     models.json  {folder name: {"name": model, "revision": commit or null,
                   "loader": registry name, "gpu_gb": memory to wait for, 0 for CPU models,
                   "env": optional, as in arms.json}}
+    runs.json    optional, [[dataset, task]] to run instead of RUNS, for a separate question
 
 Usage:
     python scripts/compare_environments/run.py drive --root DIR --gpu 0
@@ -81,6 +82,26 @@ def get_record_path(
         The path of the record.
     """
     return root / ("records_debug" if debug else "records") / arm / f"{model}.json"
+
+
+def get_runs(
+    root: Path,
+    debug: bool = False,
+) -> List[Tuple[str, str]]:
+    """
+    Returns the runs of every model and arm.
+
+    Args:
+        root: The root folder.
+        debug: Whether it is a debug run.
+
+    Returns:
+        The (dataset, task) pairs.
+    """
+    path = root / "runs.json"
+    if path.exists():
+        return [(dataset, task) for dataset, task in json.loads(path.read_text())]
+    return list(DEBUG_RUNS if debug else RUNS)
 
 
 def get_batch_size(
@@ -177,7 +198,7 @@ def is_complete(
         return True
     return "check" in record and all(
         record["runs"].get(dataset, {}).get("batch_size") == get_batch_size(root, model, dataset, debug)
-        for dataset, _ in (DEBUG_RUNS if debug else RUNS)
+        for dataset, _ in get_runs(root, debug)
     )
 
 
@@ -331,7 +352,7 @@ def handle_one(
         return
     _run_diagnostics(record, model, path)
     save()
-    runs = DEBUG_RUNS if args.debug else RUNS
+    runs = get_runs(args.root, args.debug)
     for number, (dataset, task) in enumerate(runs, 1):
         while record["runs"].get(dataset, {}).get("batch_size") != get_batch_size(
             args.root, args.model, dataset, args.debug,

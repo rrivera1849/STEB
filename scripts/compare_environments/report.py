@@ -21,7 +21,7 @@ import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-from run import RUNS, get_record_path
+from run import RUNS, get_record_path, get_runs
 
 # 0.5 points on the 0 to 100 scale. Set before any result.
 TOLERANCE = 0.005
@@ -217,7 +217,7 @@ def format_report(
         A Markdown text.
     """
     models = list(json.loads((root / "models.json").read_text()))
-    datasets = [dataset for dataset, _ in RUNS]
+    datasets = [dataset for dataset, _ in get_runs(root, debug)]
     records = {model: [read_record(root, arm, model, debug) for arm in (reference, repeat, candidate)] for model in models}
     if debug:
         datasets = [name for name in datasets if any(r and name in r["runs"] for rows in records.values() for r in rows)]

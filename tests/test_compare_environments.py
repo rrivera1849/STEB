@@ -229,3 +229,10 @@ def test_dead_gpu_ends_the_model_with_every_run_failed(tmp_path, monkeypatch):
 ])
 def test_only_temporary_load_errors_are_tried_again(error, temporary):
     assert run.is_temporary(error) == temporary
+
+
+def test_a_root_can_have_its_own_runs(tmp_path):
+    assert run.get_runs(tmp_path) == list(run.RUNS)
+    assert run.get_runs(tmp_path, debug=True) == list(run.DEBUG_RUNS)
+    (tmp_path / "runs.json").write_text(json.dumps([["authbench_attribution_hi", "retrieval"]]))
+    assert run.get_runs(tmp_path) == [("authbench_attribution_hi", "retrieval")]
