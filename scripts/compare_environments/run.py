@@ -9,7 +9,8 @@ can be stopped and started again. ``report.py`` compares the results.
 The root folder holds two files:
     arms.json    {arm: {"python": path, "repo": path, "env": {name: value}}}
     models.json  {folder name: {"name": model, "revision": commit or null,
-                  "loader": registry name, "gpu_gb": memory to wait for, 0 for CPU models}}
+                  "loader": registry name, "gpu_gb": memory to wait for, 0 for CPU models,
+                  "env": optional, as in arms.json}}
 
 Usage:
     python scripts/compare_environments/run.py drive --root DIR --gpu 0
@@ -261,7 +262,9 @@ def handle_drive(
                     continue
                 try:
                     attempts[model, arm] += 1
-                    _start_job(args, arms[arm], arm, model, logs / f"{arm}__{model}.log", bool(needed))
+                    environment = {**arms[arm].get("env", {}), **models[model].get("env", {})}
+                    _start_job(args, {**arms[arm], "env": environment}, arm, model,
+                               logs / f"{arm}__{model}.log", bool(needed))
                 finally:
                     path.unlink(missing_ok=True)
                 started = True
