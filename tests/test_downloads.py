@@ -354,8 +354,11 @@ def test_only_missing_access_is_permanent_and_explains_the_login(tmp_path, monke
     response = requests.Response()
     response.status_code = status_code
 
+    # huggingface_hub 1.x raises a subclass for files that the Hub reports as missing.
+    error_class = getattr(errors, error_name.replace("Entry", "RemoteEntry"), getattr(errors, error_name))
+
     def fail(*args, **kwargs):
-        raise getattr(errors, error_name)(f"{status_code} Client Error", response=response)
+        raise error_class(f"{status_code} Client Error", response=response)
 
     monkeypatch.setattr(huggingface_hub, "hf_hub_download", fail)
     with pytest.raises(DownloadError) as raised:
