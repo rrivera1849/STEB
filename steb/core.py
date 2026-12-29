@@ -1150,7 +1150,9 @@ def evaluate(
             with open(metrics_path, "w+") as ouf:
                 ouf.write(json.dumps(metrics))
 
-            print(colored(f"    -> Metrics: {metrics}", "green"))
+            # The scores per k-means seed are only in the file, they would fill the screen.
+            shown = {name: value for name, value in metrics.items() if name != "v_measure_per_seed"}
+            print(colored(f"    -> Metrics: {shown}", "green"))
             successes.append((dataset_name, episode_size, current_task_name))
 
         except Exception as e:
