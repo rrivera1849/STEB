@@ -4,6 +4,13 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+import requests
+from huggingface_hub.errors import (
+    HfHubHTTPError,
+    LocalTokenNotFoundError,
+    RepositoryNotFoundError,
+    RevisionNotFoundError,
+)
 
 import scripts.build_leaderboard_data as leaderboard
 import steb.cli.run as cli
@@ -180,13 +187,15 @@ class FakeApi:
 
     commits: list = []
     private = False
+    gated = False
+    token_role = "write"
 
     def whoami(self):
-        return {"name": "someone"}
+        return {"name": "someone", "auth": {"accessToken": {"role": self.token_role}}}
 
     def model_info(self, hf_id, revision):
         assert (hf_id, revision) == ("org/my-model", "main")
-        return SimpleNamespace(sha=COMMIT, private=self.private)
+        return SimpleNamespace(sha=COMMIT, private=self.private, gated=self.gated)
 
     def create_commit(self, **kwargs):
         self.commits.append(kwargs)
@@ -258,11 +267,45 @@ def test_submission_outside_the_shared_task_has_no_track(run_submit, tmp_path, m
     assert run_submit(*ARGUMENTS, "--no-shared-task", "--yes") == 2
 
 
-def test_private_models_can_be_submitted(run_submit, monkeypatch, capsys):
-    monkeypatch.setattr(FakeApi, "private", True)
+@pytest.mark.parametrize("field, value, word", [("private", True, "private"), ("gated", "manual", "gated")])
+def test_models_that_not_everyone_can_read_can_be_submitted(run_submit, monkeypatch, capsys, field, value, word):
+    monkeypatch.setattr(FakeApi, field, value)
     assert run_submit(*ARGUMENTS, "--yes") == 0
-    assert "give the organizers access" in capsys.readouterr().out
+    assert f"org/my-model is {word}, so give the organizers access" in capsys.readouterr().out
     assert len(FakeApi.commits) == 1
+
+
+def test_a_private_model_of_a_personal_account_must_move():
+    assert "nobody else can read it" in submit_cli.describe_restriction("someone/my-model", "private", "someone")
+    assert "give the organizers access" in submit_cli.describe_restriction("someone/my-model", "gated", "someone")
+
+
+def test_a_read_only_token_is_reported_on_a_dry_run(run_submit, monkeypatch, capsys):
+    assert run_submit(*ARGUMENTS, "--dry-run") == 0
+    assert "read-only" not in capsys.readouterr().out
+    monkeypatch.setattr(FakeApi, "token_role", "read")
+    assert run_submit(*ARGUMENTS, "--dry-run") == 0
+    assert "read-only" in capsys.readouterr().out
+    assert not submit_cli.is_read_only({"name": "someone"})
+
+
+@pytest.mark.parametrize("error_type, status, expected", [
+    (HfHubHTTPError, 401, "HF_TOKEN"),
+    (HfHubHTTPError, 403, "type Write"),
+    (HfHubHTTPError, 500, "try again"),
+    (RepositoryNotFoundError, 401, "does not find the model"),
+    (RepositoryNotFoundError, 404, "does not find the model"),
+    (RevisionNotFoundError, 404, "no such revision"),
+])
+def test_hugging_face_errors_say_what_to_do(error_type, status, expected):
+    response = requests.Response()
+    response.status_code = status
+    message = submit_cli.describe_error(error_type("details from the server", response=response))
+    assert expected in message and "details from the server" in message
+
+
+def test_a_missing_token_asks_to_log_in():
+    assert submit_cli.describe_error(LocalTokenNotFoundError("no token")) == "Log in to Hugging Face first: hf auth login"
 
 
 def test_bad_results_are_not_submitted(run_submit, tmp_path):

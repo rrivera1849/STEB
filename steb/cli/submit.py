@@ -10,7 +10,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from huggingface_hub import HfApi
-from huggingface_hub.errors import HfHubHTTPError, LocalTokenNotFoundError, RepositoryNotFoundError
+from huggingface_hub.errors import (
+    HfHubHTTPError,
+    LocalTokenNotFoundError,
+    RepositoryNotFoundError,
+    RevisionNotFoundError,
+)
 from requests.exceptions import RequestException
 from termcolor import colored
 
@@ -82,12 +87,15 @@ def submit(
         for record in records:
             print(f"[debug] {record['dataset']} {record['task']} {record['episode_config']}: {record['metrics']}")
 
-    user = api.whoami()["name"]
-    revision, is_private = resolve_model(args.model, args.revision or "main", api)
+    account = api.whoami()
+    user = account["name"]
+    if is_read_only(account):
+        print(colored("Your Hugging Face token is read-only, so it cannot open the pull request. Before you submit, log in with a token of type Write: hf auth login", "yellow"))
+    revision, restriction = resolve_model(args.model, args.revision or "main", api)
     if not args.revision:
         print(colored(f"No --revision given, so submitting the current commit of {args.model}: {revision}", "yellow"))
-    if is_private:
-        print(colored(f"{args.model} is private, so give the organizers access to it, or make it public. They need it to evaluate the model.", "yellow"))
+    if restriction:
+        print(colored(describe_restriction(args.model, restriction, user), "yellow"))
 
     details = {
         "name": args.name or folder,
@@ -112,11 +120,11 @@ def submit(
         print("Dry run, so nothing was submitted.")
         return 0
 
-    print(f"This opens a pull request on {SUBMISSIONS_REPO_ID}. Everything shown above will be visible to anyone who can see that repository.")
+    print(f"This opens a pull request on {SUBMISSIONS_REPO_ID}. Everything shown above will be public.")
     if not args.yes and input("Submit? [y/N] ").strip().lower() not in ("y", "yes"):
         return fail("Cancelled, nothing was submitted.")
     print(colored(f"Submitted: {open_pull_request(submission, output, api)}", "green"))
-    print("The organizers review it there. To correct it, run the command again with the same name.")
+    print("The organizers review it there. To correct it, run the command again with the same name, and close this pull request.")
     return 0
 
 
@@ -234,6 +242,50 @@ def print_check(
     return check
 
 
+def is_read_only(
+    account: Dict[str, Any],
+) -> bool:
+    """
+    Finds out whether the user's token can only read.
+
+    Args:
+        account: From ``HfApi.whoami``.
+
+    Returns:
+        True for a token of type Read. False for other tokens, even if a
+        fine-grained one lacks the permission to open pull requests.
+    """
+    token = (account.get("auth") or {}).get("accessToken") or {}
+    return token.get("role") == "read"
+
+
+def describe_restriction(
+    hf_id: str,
+    restriction: str,
+    user: str,
+) -> str:
+    """
+    Explains how the organizers can get to a model that not everyone can download.
+
+    Args:
+        hf_id: The model's Hub id.
+        restriction: ``"private"`` or ``"gated"``, from ``resolve_model``.
+        user: The submitter's Hugging Face user name.
+
+    Returns:
+        The message.
+    """
+    if restriction == "private" and hf_id.split("/")[0] == user:
+        return (
+            f"{hf_id} is private and belongs to your personal account, so nobody else can read it. The organizers need "
+            "it to evaluate the model: move it to an organization that they can read, or make it public."
+        )
+    return (
+        f"{hf_id} is {restriction}, so give the organizers access to it, or make it public. "
+        "They need it to evaluate the model."
+    )
+
+
 def describe_error(
     error: Exception,
 ) -> str:
@@ -247,12 +299,19 @@ def describe_error(
         The message.
     """
     status: Optional[int] = getattr(getattr(error, "response", None), "status_code", None)
-    if isinstance(error, LocalTokenNotFoundError) or status == 401 and not isinstance(error, RepositoryNotFoundError):
+    if isinstance(error, LocalTokenNotFoundError):
         return "Log in to Hugging Face first: hf auth login"
+    if status == 401 and not isinstance(error, RepositoryNotFoundError):
+        return (
+            "Hugging Face does not accept your token. Log in again with hf auth login, "
+            f"or correct the HF_TOKEN environment variable if you set it. ({error})"
+        )
+    if isinstance(error, RevisionNotFoundError):
+        return f"The model has no such revision. Give a commit that is on Hugging Face with --revision. ({error})"
     if isinstance(error, RepositoryNotFoundError):
         return f"Hugging Face does not find the model or {SUBMISSIONS_REPO_ID}, or your account cannot see it: {error}"
     if status == 403:
-        return f"Your Hugging Face token may not open pull requests. Log in with a token that has write access. ({error})"
+        return f"Your Hugging Face token may not open pull requests. Log in with a token of type Write: hf auth login ({error})"
     if isinstance(error, (HfHubHTTPError, RequestException)):
         return f"Hugging Face request failed, try again: {error}"
     return str(error)

@@ -375,9 +375,9 @@ def resolve_model(
     hf_id: str,
     revision: str,
     api: HfApi,
-) -> Tuple[str, bool]:
+) -> Tuple[str, Optional[str]]:
     """
-    Resolves a model's revision to the commit it points to now.
+    Resolves a model's revision to the commit it points to now, and who can read the model.
 
     Args:
         hf_id: The model's Hub id.
@@ -385,10 +385,13 @@ def resolve_model(
         api: The Hugging Face client.
 
     Returns:
-        The full commit hash, and whether the model is private.
+        The full commit hash, and ``"private"`` or ``"gated"`` if not everyone
+        can download the model, else None.
     """
     info = api.model_info(hf_id, revision=revision)
-    return info.sha, bool(info.private)
+    if info.private:
+        return info.sha, "private"
+    return info.sha, "gated" if info.gated else None
 
 
 def get_steb_version() -> str:
