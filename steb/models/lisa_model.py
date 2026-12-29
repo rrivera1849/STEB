@@ -15,6 +15,7 @@ from transformers import AutoTokenizer
 
 from .lisa_helpers import EncT5ForSequenceClassification
 from .hf_model import _aggregate_chunks
+from .loading import precision_kwargs
 
 LISA_MAX_LENGTH = 512
 LISA_NUM_LABELS = 768
@@ -85,6 +86,7 @@ class LISAModel(STEBModel):
             model_name_or_path,
             num_labels=LISA_NUM_LABELS,
             problem_type="regression",
+            **precision_kwargs(model_name_or_path, None),
         )
         self.model.to(self.device)
         self.model.eval()

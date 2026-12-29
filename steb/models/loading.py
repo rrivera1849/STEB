@@ -9,6 +9,7 @@ import posixpath
 from functools import partial
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
+import torch
 from huggingface_hub import hf_hub_download, try_to_load_from_cache
 from huggingface_hub.utils import EntryNotFoundError, HFValidationError, LocalEntryNotFoundError
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
@@ -80,6 +81,32 @@ def hub_kwargs(
     """
     kwargs = {"trust_remote_code": trust_remote_code}
     return kwargs if revision is None else {**kwargs, "revision": revision}
+
+
+def precision_kwargs(
+    model_name_or_path: str,
+    revision: Optional[str],
+) -> Dict[str, Any]:
+    """
+    Builds the argument that makes a model load in float32.
+
+    float32 is the default of transformers 4, but version 5 uses the precision
+    of the checkpoint, which changes the embeddings. Models that run code from
+    their repository keep the default, because some of them, such as
+    jina-embeddings-v3, choose their own precision unless one is passed.
+
+    Args:
+        model_name_or_path: The name or path of the model.
+        revision: The Hub revision to load, or None for the default one.
+
+    Returns:
+        Keyword arguments for the ``from_pretrained`` call of a model.
+    """
+    config = read_repo_json(model_name_or_path, HF_CONFIG_FILENAME, revision) or {}
+    if "AutoModel" in (config.get("auto_map") or {}):
+        return {}
+    # Version 5 also accepts this name, and it is the only one of version 4.55.
+    return {"torch_dtype": torch.float32}
 
 
 def apply_remote_code_approval(

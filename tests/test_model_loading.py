@@ -7,7 +7,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import torch
 from huggingface_hub import snapshot_download
+from transformers import AutoModel
 
 import steb.cli.run as cli
 from steb.core import evaluate, get_model
@@ -17,6 +19,7 @@ from steb.models.loading import (
     apply_remote_code_approval,
     describe_sentence_transformer_config,
     load_approved_remote_code,
+    precision_kwargs,
 )
 from steb.models.sentence_transformer_model import SentenceTransformerModel
 
@@ -137,6 +140,27 @@ class TestModelType:
         _edit_json(tmp_path / "1_Pooling" / "config.json", **config)
 
         assert describe_sentence_transformer_config(str(tmp_path)) == (expected, [])
+
+
+class TestPrecision:
+    """Verify the precision that models are loaded in."""
+
+    @pytest.mark.parametrize("model_type", ["hf", "causal"])
+    def test_half_precision_checkpoint_loads_in_float32(self, tiny_checkpoint, model_type):
+        """The installed transformers version must not decide the precision."""
+        half = AutoModel.from_pretrained(tiny_checkpoint, torch_dtype=torch.bfloat16)
+        half.save_pretrained(tiny_checkpoint)
+        assert "bfloat16" in (tiny_checkpoint / "config.json").read_text()
+
+        model = get_model(str(tiny_checkpoint), model_type=model_type)
+
+        assert model.get_load_info()["dtype"] == "torch.float32"
+
+    def test_remote_code_keeps_its_own_precision(self, tiny_checkpoint):
+        """Repository code can choose a precision, as jina-embeddings-v3 does."""
+        assert precision_kwargs(str(tiny_checkpoint), None) == {"torch_dtype": torch.float32}
+        _edit_json(tiny_checkpoint / "config.json", auto_map={"AutoModel": "custom_code.CustomModel"})
+        assert precision_kwargs(str(tiny_checkpoint), None) == {}
 
 
 class TestRemoteCodeOff:

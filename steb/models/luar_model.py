@@ -7,7 +7,7 @@ from transformers import AutoModel, AutoTokenizer
 
 from .base import STEBModel, resolve_token_limit
 from .chunking import chunk_text
-from .loading import hub_kwargs, refuse_remote_code
+from .loading import hub_kwargs, precision_kwargs, refuse_remote_code
 
 
 class LUARModel(STEBModel):
@@ -41,7 +41,11 @@ class LUARModel(STEBModel):
         self.revision = revision
         refuse_remote_code(model_name_or_path, trust_remote_code, revision)
         kwargs = hub_kwargs(trust_remote_code, revision)
-        self.model = AutoModel.from_pretrained(model_name_or_path, **kwargs)
+        self.model = AutoModel.from_pretrained(
+            model_name_or_path,
+            **precision_kwargs(model_name_or_path, revision),
+            **kwargs,
+        )
         self.tokenizer = AutoTokenizer.from_pretrained(model_name_or_path, **kwargs)
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.model.to(self.device)

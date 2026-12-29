@@ -12,6 +12,7 @@ from .loading import (
     ST_MODULES_FILENAME,
     hub_kwargs,
     parse_pooling_mode,
+    precision_kwargs,
     refuse_remote_code,
 )
 
@@ -132,7 +133,7 @@ class SentenceTransformerModel(STEBModel):
         # bf16 on GPU keeps SDPA on the flash/memory-efficient kernels; fp32
         # with an attention mask falls back to the math backend, which
         # materializes the full attention matrix and OOMs on long chunks.
-        model_kwargs = {}
+        model_kwargs = precision_kwargs(model_name_or_path, revision)
         if device == "cuda" and torch.cuda.is_bf16_supported():
             model_kwargs["torch_dtype"] = torch.bfloat16
         self.model = SentenceTransformer(
