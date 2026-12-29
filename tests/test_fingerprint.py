@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.build_data_reference import ORDER_DEPENDENT_RUNS, fingerprint_run, list_runs
+from scripts.build_data_reference import ORDER_DEPENDENT_RUNS, fingerprint_run, list_runs, parse_args
 from steb.core import evaluate, get_model
 from steb.dataset_loader import DatasetLoader
 from steb.fingerprint import (
@@ -183,3 +183,13 @@ def test_reference_file_is_not_a_board_version():
 def test_missing_reference_is_none(tmp_path):
     assert load_data_reference(get_data_reference_path("paper")) is None
     assert load_data_reference(tmp_path / "nope.json") is None
+
+
+def test_the_reference_of_a_derived_version_is_not_written_by_default(monkeypatch, capsys):
+    """v1.1 shares the frozen reference of v1, so rebuilding it needs an explicit output file."""
+    monkeypatch.setattr("sys.argv", ["build_data_reference", "v1.1"])
+    with pytest.raises(SystemExit):
+        parse_args()
+    assert "uses the data reference of v1, which is frozen" in capsys.readouterr().err
+    monkeypatch.setattr("sys.argv", ["build_data_reference", "v1.1", "--output", "other.json"])
+    assert parse_args().output == "other.json"
