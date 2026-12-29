@@ -3,7 +3,10 @@ import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SHELL_BLOCK = re.compile(r"^[ \t]*```(?:bash|sh|shell|zsh|console)\n(.*?)^[ \t]*```", re.DOTALL | re.MULTILINE)
+SHELL_BLOCK = re.compile(
+    r"^[ \t]*```[ \t]*(?:bash|sh|shell|zsh|console)\b[^\n]*\n(.*?)^[ \t]*```",
+    re.DOTALL | re.IGNORECASE | re.MULTILINE,
+)
 
 
 def test_shell_blocks_have_no_comments():

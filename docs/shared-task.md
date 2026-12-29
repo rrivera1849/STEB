@@ -61,7 +61,7 @@ Hugging Face datasets are downloaded on first use, at pinned revisions.
 If your model is private or gated, first log in with `hf auth login` (see [step 6](#6-submit)).
 
 ```bash
-steb check "<org/your-model>" --revision <commit>
+steb check "<org/your-model>" --revision "<commit>"
 ```
 
 `steb check` loads the model exactly as the shared task will, embeds a few texts, and prints a `PASS` or `FAIL` line per check.
@@ -93,7 +93,7 @@ Useful options:
 ## 4. Run the shared task
 
 ```bash
-steb "<org/your-model>" --preset shared-task --revision <commit> \
+steb "<org/your-model>" --preset shared-task --revision "<commit>" \
     --output-folder my_results --progress-bar
 ```
 
@@ -172,13 +172,13 @@ hf auth login
 First check everything without sending it:
 
 ```bash
-steb submit my_results --model "<org/your-model>" --revision <commit> --dry-run
+steb submit my_results --model "<org/your-model>" --revision "<commit>" --dry-run
 ```
 
 Then submit:
 
 ```bash
-steb submit my_results --model "<org/your-model>" --revision <commit>
+steb submit my_results --model "<org/your-model>" --revision "<commit>"
 ```
 
 `steb submit`:

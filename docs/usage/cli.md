@@ -136,9 +136,7 @@ See [Adding Datasets](../developer/adding-datasets.md) for the full workflow.
 
 ### Preview Dataset Statistics
 
-Inspect class counts, resolved `n_episodes_per_class`, and any dropped classes for an upcoming benchmark run, without loading a model:
-
-Preview the full benchmark preset, a single task across all supported datasets, or a single dataset:
+Inspect class counts, resolved `n_episodes_per_class`, and any dropped classes for an upcoming benchmark run, without loading a model. You can preview the full benchmark preset, a single task across all supported datasets, or a single dataset:
 
 ```bash
 steb preview --preset benchmark
