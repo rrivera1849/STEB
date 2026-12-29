@@ -1,4 +1,5 @@
 import os
+from importlib.metadata import version
 from typing import Any, Dict, List, Optional
 
 import numpy as np
@@ -15,6 +16,10 @@ from .loading import (
     precision_kwargs,
     refuse_remote_code,
 )
+
+# sentence-transformers 4 removes the whitespace around every text, version 5 does not.
+# Models must get the same input with both. Left to version 4 itself, whose batches would change.
+STRIP_TEXTS = int(version("sentence-transformers").split(".")[0]) >= 5
 
 
 def is_sentence_transformer_model(
@@ -208,6 +213,8 @@ class SentenceTransformerModel(STEBModel):
                 all_chunks.extend(chunks)
                 chunks_per_text.append(len(chunks))
 
+        if STRIP_TEXTS:
+            all_chunks = [chunk.strip() for chunk in all_chunks]
         all_embeddings = self.model.encode(
             all_chunks,
             batch_size=batch_size,

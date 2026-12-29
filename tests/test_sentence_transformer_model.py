@@ -9,6 +9,7 @@ import steb.core as steb_core
 import steb.models.sentence_transformer_model as st_module
 from steb.core import _is_causal_model, get_model
 from steb.models import get_model_registry
+from steb.models import sentence_transformer_model
 from steb.models.sentence_transformer_model import (
     SentenceTransformerModel,
     is_sentence_transformer_model,
@@ -162,6 +163,17 @@ class TestEmbedding:
         assert result.shape[0] == len(episodes)
         assert result.shape[1] == st_model.model.get_sentence_embedding_dimension()
         assert not np.isnan(result).any()
+
+    @pytest.mark.parametrize("strip, expected", [(True, ["a text", "another"]), (False, ["  a text \n", "another"])])
+    def test_outer_whitespace_is_removed_where_the_library_keeps_it(self, st_model, monkeypatch, strip, expected):
+        """Version 4 of sentence-transformers strips the texts itself, version 5 does not."""
+        received = []
+        monkeypatch.setattr(sentence_transformer_model, "STRIP_TEXTS", strip)
+        monkeypatch.setattr(
+            st_model.model, "encode", lambda texts, **_: received.extend(texts) or np.zeros((len(texts), 2)),
+        )
+        st_model.embed_multiple([["  a text \n"], ["another"]], batch_size=2)
+        assert received == expected
 
     def test_long_text_chunking(self, st_model):
         """Texts beyond the token cap are chunked and pooled, not dropped."""
