@@ -2,7 +2,8 @@ import os
 from typing import Any, Dict, List, Optional
 
 import numpy as np
-from huggingface_hub import file_exists
+from huggingface_hub import file_exists, try_to_load_from_cache
+from huggingface_hub.utils import HFValidationError
 
 from .base import DEFAULT_MAX_LENGTH, STEBModel, resolve_token_limit
 from .chunking import chunk_text
@@ -34,18 +35,61 @@ def is_sentence_transformer_model(
 
     Returns:
         True if the model is a sentence-transformers-only checkpoint.
+
+    Raises:
+        ConnectionError: If the Hub cannot be reached and the local cache does
+            not tell which files the repository has.
     """
     if os.path.isdir(model_name_or_path):
         has_modules = os.path.isfile(os.path.join(model_name_or_path, ST_MODULES_FILENAME))
         has_config = os.path.isfile(os.path.join(model_name_or_path, HF_CONFIG_FILENAME))
         return has_modules and not has_config
 
-    try:
-        has_modules = file_exists(model_name_or_path, ST_MODULES_FILENAME, revision=revision)
-        has_config = file_exists(model_name_or_path, HF_CONFIG_FILENAME, revision=revision)
-    except Exception:
+    has_config = _hub_file_exists(model_name_or_path, HF_CONFIG_FILENAME, revision)
+    if has_config:
         return False
-    return has_modules and not has_config
+    has_modules = _hub_file_exists(model_name_or_path, ST_MODULES_FILENAME, revision)
+    if has_modules is False:
+        return False
+    if None in (has_modules, has_config):
+        raise ConnectionError(
+            f"Cannot tell how to load '{model_name_or_path}': the Hugging Face Hub cannot be reached, and "
+            f"the local cache does not show whether the repository has the files '{ST_MODULES_FILENAME}' "
+            f"and '{HF_CONFIG_FILENAME}'. Run once with access to the Hub, or choose the loader with "
+            f"--model-type (model_type in Python)."
+        )
+    return True
+
+
+def _hub_file_exists(
+    repo_id: str,
+    filename: str,
+    revision: Optional[str] = None,
+) -> Optional[bool]:
+    """Check whether a Hub repository has a file, from the cache if the Hub cannot be reached.
+
+    Args:
+        repo_id: The Hub model id.
+        filename: File path relative to the root of the repository.
+        revision: Optional Hub revision (branch, tag or commit) to inspect.
+
+    Returns:
+        Whether the file exists, or None if neither the Hub nor the cache tells.
+        False if the id is not valid or the Hub refuses access, because loading
+        the model then explains the problem.
+    """
+    try:
+        return file_exists(repo_id, filename, revision=revision)
+    except HFValidationError:
+        return False
+    except Exception as error:
+        response = getattr(error, "response", None)
+        if getattr(response, "status_code", None) in (401, 403):
+            return False
+
+    # The path of the file, a marker if it is known to be absent, or None if unknown.
+    cached = try_to_load_from_cache(repo_id, filename, revision=revision)
+    return None if cached is None else isinstance(cached, str)
 
 
 class SentenceTransformerModel(STEBModel):
