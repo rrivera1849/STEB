@@ -37,6 +37,7 @@ from steb.core import _iter_task_configs, make_dataset_loader
 from steb.fingerprint import FINGERPRINT_SCHEME, describe_fingerprint, fingerprint_dataset
 from steb.presets import get_shared_task_config
 from steb.scoring.board import get_data_reference_path
+from steb.versions import get_data_version
 
 DEBUG_MAX_DATASETS = 3
 
@@ -107,7 +108,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help=f"Only the first {DEBUG_MAX_DATASETS} datasets, with details per run. Writes nothing unless --output is given.",
     )
-    return parser.parse_args()
+    args = parser.parse_args()
+    data_version = get_data_version(args.version)
+    if data_version != args.version and not args.output and not args.debug:
+        parser.error(f"{args.version} uses the data reference of {data_version}, which is frozen. Give --output to write another file.")
+    return args
 
 
 def list_runs(
