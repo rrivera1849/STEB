@@ -28,8 +28,10 @@ TASK_METRICS: Dict[str, str] = {
     "probing": "average",
 }
 
-# Metrics kept in addition to the primary one, because some boards score them.
+# Metrics kept in addition to the primary one, if the run has them: some boards
+# score ``acc_mean``, and a later board version can score ``v_measure_mean``.
 EXTRA_TASK_METRICS: Dict[str, List[str]] = {
+    "clustering": ["v_measure_mean", "v_measure_std"],
     "order_alignment": ["acc_mean"],
 }
 

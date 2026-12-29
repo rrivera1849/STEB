@@ -4,7 +4,18 @@ Evaluates how well embeddings form clusters that align with style-based class la
 
 ## Metrics
 
-- **V-measure**: harmonic mean of homogeneity and completeness (higher is better)
+**V-measure** is the harmonic mean of homogeneity and completeness (higher is better).
+K-Means depends on its random start, so it runs once for each of 50 fixed seeds (42 to 91) on the same embeddings.
+
+| Field in `metrics.json` | Meaning |
+|---|---|
+| `v_measure` | V-measure with the first seed, 42. The v1 boards score this one. |
+| `v_measure_mean` | Mean over the 50 seeds. |
+| `v_measure_std` | Population standard deviation over the 50 seeds. A high value means that `v_measure` depends on the seed. |
+
+The scores are deterministic: the same embeddings give the same values.
+`steb score` and `steb submit` keep all three fields, and accept results without the last two.
+Results from STEB 1.0.0 or earlier only have `v_measure`. Run them again with `--force-rerun` to add the others.
 
 ## CLI
 
