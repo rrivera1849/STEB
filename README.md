@@ -25,7 +25,7 @@ source venv/bin/activate
 pip install -e .
 ```
 
-`steb download` gets every dataset of the current benchmark version (v1) from its original source, pinned to the exact version the benchmark was scored on: a checksum for each downloaded file, a commit for each GitHub repository and a revision for each Hugging Face dataset. Each dataset is checked against its pinned hash before it is kept, so a source that has changed is reported instead of silently giving other data. The list is in [`steb/downloads/manifests/v1.yaml`](https://github.com/rrivera1849/STEB/blob/main/steb/downloads/manifests/v1.yaml). It needs `git` and about 7 GB of disk space, and saves to `~/.local/share/steb/raw_datasets` by default.
+`steb download` gets every dataset of the current benchmark version (v1.1, which uses the data of v1) from its original source, pinned to the exact version the benchmark was scored on: a checksum for each downloaded file, a commit for each GitHub repository and a revision for each Hugging Face dataset. Each dataset is checked against its pinned hash before it is kept, so a source that has changed is reported instead of silently giving other data. The list is in [`steb/downloads/manifests/v1.yaml`](https://github.com/rrivera1849/STEB/blob/main/steb/downloads/manifests/v1.yaml). It needs `git` and about 7 GB of disk space, and saves to `~/.local/share/steb/raw_datasets` by default.
 
 Datasets we built ourselves come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums.
 

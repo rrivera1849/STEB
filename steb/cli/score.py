@@ -17,6 +17,8 @@ from steb.scoring import (
     Board,
     BoardResult,
     collect_scores,
+    describe_single_seed_runs,
+    find_single_seed_runs,
     get_board_path,
     get_data_reference_path,
     load_boards,
@@ -27,8 +29,9 @@ from steb.scoring import (
 from steb.scoring.board import AGGREGATIONS
 from steb.scoring.score import REPORTED_LEVELS
 from steb.utils import RESULTS_DIR
+from steb.versions import CURRENT_VERSION
 
-DEFAULT_VERSION = "v1"
+DEFAULT_VERSION = CURRENT_VERSION
 DEFAULT_OUTPUT = "scores.jsonl"
 
 # Unverified runs listed by name in the text report.
@@ -71,6 +74,8 @@ def run_score_command(
         for model in found:
             print_model_report(model, report["models"][model], boards, report["data_reference"])
 
+    for model, datasets in find_single_seed_runs(records, boards).items():
+        print(colored(f"WARNING: {model}: {describe_single_seed_runs(datasets)}", "yellow"), file=sys.stderr)
     for warning in find_token_cap_runs(args.results_dirs, models or found):
         print(colored(warning, "yellow"), file=sys.stderr)
     if lacking or not found:

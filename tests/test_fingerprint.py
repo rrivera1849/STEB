@@ -176,7 +176,7 @@ def test_shipped_reference_is_written_canonically():
 
 
 def test_reference_file_is_not_a_board_version():
-    with pytest.raises(ValueError, match="Available versions: \\['paper', 'v1'\\]"):
+    with pytest.raises(ValueError, match="Available versions: \\['paper', 'v1', 'v1.1'\\]"):
         get_board_path("v1_data")
 
 

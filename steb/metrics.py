@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Union
 
 import numpy as np
 from scipy.interpolate import interp1d
@@ -85,13 +85,14 @@ def calculate_clustering_metrics(
     n_clusters: Optional[int] = None,
     random_state: int = 42,
     distance_mode: str = "euclidean",
-) -> Dict[str, float]:
+) -> Dict[str, Union[float, List[float]]]:
     """
     Clusters the embeddings with K-Means and scores the clusters with V-measure.
 
     K-Means depends on its random start, so it is fitted once per seed, for
-    ``N_CLUSTERING_SEEDS`` consecutive seeds from ``random_state``. The v1
-    boards score ``v_measure``, the first fit alone, so it must not change.
+    ``N_CLUSTERING_SEEDS`` consecutive seeds from ``random_state``. The v1.1
+    boards score ``v_measure_mean``. The v1 boards score ``v_measure``, the
+    first fit alone, so it must not change.
 
     Args:
         embeddings: One embedding per example.
@@ -101,8 +102,9 @@ def calculate_clustering_metrics(
         distance_mode: "euclidean", or "l1_diff" to cluster absolute values.
 
     Returns:
-        ``v_measure`` (first seed), and ``v_measure_mean`` and
-        ``v_measure_std`` (population standard deviation) over all the seeds.
+        ``v_measure`` (first seed), ``v_measure_mean`` and ``v_measure_std``
+        (population standard deviation) over all the seeds, and
+        ``v_measure_per_seed``, the score of each seed in order.
     """
     if distance_mode not in {"euclidean", "l1_diff"}:
         raise ValueError(
@@ -130,6 +132,7 @@ def calculate_clustering_metrics(
         "v_measure": v_measures[0],
         "v_measure_mean": float(np.mean(v_measures)),
         "v_measure_std": float(np.std(v_measures)),
+        "v_measure_per_seed": v_measures,
     }
 
 
@@ -158,7 +161,7 @@ def _calculate_kmeans_v_measure(
         n_init="auto",
     )
     kmeans.fit(embeddings)
-    return v_measure_score(labels, kmeans.labels_)
+    return float(v_measure_score(labels, kmeans.labels_))
 
 
 def calculate_retrieval_metrics(

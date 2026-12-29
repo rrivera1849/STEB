@@ -87,7 +87,7 @@ class TestClusteringIntegration:
 
         with open(metrics_path) as f:
             metrics = json.load(f)
-        assert set(metrics) == {"v_measure", "v_measure_mean", "v_measure_std"}
+        assert set(metrics) == {"v_measure", "v_measure_mean", "v_measure_std", "v_measure_per_seed"}
         assert all(0.0 <= value <= 1.0 for value in metrics.values())
 
 

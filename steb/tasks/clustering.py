@@ -1,4 +1,4 @@
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Union
 
 import numpy as np
 
@@ -10,7 +10,7 @@ class ClusteringTask(Task):
     """
     A task for evaluating clustering performance.
     """
-    def evaluate(self, embeddings: np.ndarray, labels: List[Any], distance_mode: str = "euclidean") -> Dict[str, float]:
+    def evaluate(self, embeddings: np.ndarray, labels: List[Any], distance_mode: str = "euclidean") -> Dict[str, Union[float, List[float]]]:
         """
         Clusters embeddings and evaluates using V-measure.
 
@@ -22,7 +22,7 @@ class ClusteringTask(Task):
             distance_mode: "euclidean" (K-Means) or "l1_diff" (for LFTK: L1 norm of |e_i-e_j|).
 
         Returns:
-            The V-measure with the first seed, and its mean and standard deviation over all seeds.
+            The V-measure of the first seed, its mean and standard deviation over all seeds, and its value for each seed.
         """
         embeddings_flat = np.array([episode[0] for episode in embeddings])
 

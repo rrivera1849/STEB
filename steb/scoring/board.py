@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional, Tuple, Union
 import yaml
 
 from ..fingerprint import FINGERPRINT_FIELDS, is_fingerprint
+from ..versions import get_data_version
 
 BOARDS_DIR = Path(__file__).parent / "boards"
 
@@ -95,7 +96,7 @@ def get_data_reference_path(
     Returns the path of the data reference of a board version.
 
     The file is built by ``scripts/build_data_reference.py``. It may not exist,
-    e.g. for the ``paper`` version.
+    e.g. for the ``paper`` version. Versions that score the same data share one.
 
     Args:
         version: The board version, e.g. ``"v1"``.
@@ -103,7 +104,7 @@ def get_data_reference_path(
     Returns:
         The path of the JSON file.
     """
-    return BOARDS_DIR / f"{version}_data.json"
+    return BOARDS_DIR / f"{get_data_version(version)}_data.json"
 
 
 def load_data_reference(

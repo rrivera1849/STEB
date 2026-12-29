@@ -8,7 +8,7 @@ with open("README.md", encoding="utf-8") as f:
 
 setup(
     name="steb",
-    version="1.0.0",
+    version="1.1.0",
     description="STEB: Style Text Embedding Benchmark",
     long_description=readme,
     long_description_content_type="text/markdown",
