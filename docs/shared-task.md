@@ -38,7 +38,7 @@ STEB needs Python 3.11, 3.12 or 3.13. Python 3.14 does not work yet. Check with 
 On a Mac it needs Apple silicon, because PyTorch no longer supports Intel Macs.
 
 ```bash
-python3 -m venv steb-env  # Python 3.11, 3.12 or 3.13
+python3 -m venv steb-env
 source steb-env/bin/activate
 pip install steb
 ```
@@ -84,11 +84,11 @@ If this is not what you intended, change `--model-type` (see [Model Loading](usa
 
 Useful options:
 
-```bash
-steb check "<org/your-model>" --dataset eWAVE      # also run one small dataset
-steb check "<org/your-model>" --debug              # print every embedding difference
-steb check "<org/your-model>" --tolerance 1e-2     # relative difference allowed (default 1e-3, 5e-2 in float16 or bfloat16)
-```
+| Option | Description |
+|---|---|
+| `--dataset eWAVE` | Also run one small dataset |
+| `--debug` | Print every embedding difference |
+| `--tolerance 1e-2` | Relative difference allowed (default 1e-3, 5e-2 in float16 or bfloat16) |
 
 ## 4. Run the shared task
 
@@ -105,13 +105,15 @@ The `benchmark` preset runs more: episode sizes 2 and 3, and datasets that are n
 
 Do not use `--truncate` or `--max-tokens` here: those runs are written to `tokens_<N>` subfolders, which are not scored.
 
-To try the preset first on a few datasets:
+To try the preset first on one dataset per task, with every planned run printed (20 to 30 minutes for a small model on a laptop):
 
 ```bash
-# One dataset per task, with every planned run printed (20 to 30 minutes for a small model on a laptop)
 steb "<org/your-model>" --preset shared-task --debug --output-folder my_results
+```
 
-# Only some datasets, with the preset's settings
+To run only some datasets, with the preset's settings:
+
+```bash
 steb "<org/your-model>" --preset shared-task --dataset eWAVE sms_spam --output-folder my_results
 ```
 
@@ -165,7 +167,17 @@ You can answer no to `Add token as git credential?`.
 
 ```bash
 hf auth login
-steb submit my_results --model "<org/your-model>" --revision <commit> --dry-run  # check everything, send nothing
+```
+
+First check everything without sending it:
+
+```bash
+steb submit my_results --model "<org/your-model>" --revision <commit> --dry-run
+```
+
+Then submit:
+
+```bash
 steb submit my_results --model "<org/your-model>" --revision <commit>
 ```
 
@@ -198,7 +210,7 @@ The two `hate_speech` runs are always listed as unverified, which is fine.
 
 `steb submit` accepts private models, but it cannot check that the organizers can read them.
 
-- A private model under your personal account can only be read by you. Move it to an organization, or make it public.
+- A private model under your personal account can only be read by you. Move it to an organization, or make it public. To move it, you must be a member of the organization with at least the `contributor` role.
 - In an organization, a private model can be read by the organization's members. Invite the organizers with the `read` role. That role lets them read the other repositories of the organization too, so you may prefer an organization with only this model.
 
 Write to the contact above to ask which accounts to invite.
@@ -207,6 +219,7 @@ Write to the contact above to ask which accounts to invite.
 
 **`pip install steb` fails with `No matching distribution found`.**
 Your Python version is probably not supported. Create the environment again with Python 3.11, 3.12 or 3.13.
+If the message names `torch`, you may have an Intel Mac, which STEB does not support. Use another computer, e.g. a Linux server.
 
 **My model fails `batch_size` or `batch_content`.**
 Its embedding of a text depends on the rest of the batch, usually because of padding: for example, last-token pooling that assumes right padding on a left-padded tokenizer.

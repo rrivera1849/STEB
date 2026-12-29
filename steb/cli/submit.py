@@ -37,6 +37,11 @@ from steb.submission import (
 )
 from steb.utils import RESULTS_DIR
 
+WRITE_TOKEN_HELP = (
+    "Log in with a token of type Write (hf auth login), or put one in the HF_TOKEN "
+    "environment variable if you set it, because it takes precedence over the login."
+)
+
 
 def run_submit_command(
     args: argparse.Namespace,
@@ -90,7 +95,7 @@ def submit(
     account = api.whoami()
     user = account["name"]
     if is_read_only(account):
-        print(colored("Your Hugging Face token is read-only, so it cannot open the pull request. Before you submit, log in with a token of type Write: hf auth login", "yellow"))
+        print(colored(f"Your Hugging Face token is read-only, so it cannot open the pull request. {WRITE_TOKEN_HELP}", "yellow"))
     revision, restriction = resolve_model(args.model, args.revision or "main", api)
     if not args.revision:
         print(colored(f"No --revision given, so submitting the current commit of {args.model}: {revision}", "yellow"))
@@ -275,13 +280,18 @@ def describe_restriction(
     Returns:
         The message.
     """
-    if restriction == "private" and hf_id.split("/")[0] == user:
+    if restriction == "gated":
+        return (
+            f"{hf_id} is gated. The organizers need it to evaluate the model, so if its owner approves access "
+            "requests by hand, make sure that the organizers' request is approved."
+        )
+    if hf_id.split("/")[0].lower() == user.lower():
         return (
             f"{hf_id} is private and belongs to your personal account, so nobody else can read it. The organizers need "
             "it to evaluate the model: move it to an organization that they can read, or make it public."
         )
     return (
-        f"{hf_id} is {restriction}, so give the organizers access to it, or make it public. "
+        f"{hf_id} is private, so give the organizers access to it, or make it public. "
         "They need it to evaluate the model."
     )
 
@@ -311,7 +321,7 @@ def describe_error(
     if isinstance(error, RepositoryNotFoundError):
         return f"Hugging Face does not find the model or {SUBMISSIONS_REPO_ID}, or your account cannot see it: {error}"
     if status == 403:
-        return f"Your Hugging Face token may not open pull requests. Log in with a token of type Write: hf auth login ({error})"
+        return f"Your Hugging Face token may not open pull requests. {WRITE_TOKEN_HELP} ({error})"
     if isinstance(error, (HfHubHTTPError, RequestException)):
         return f"Hugging Face request failed, try again: {error}"
     return str(error)

@@ -194,7 +194,7 @@ class FakeApi:
         return {"name": "someone", "auth": {"accessToken": {"role": self.token_role}}}
 
     def model_info(self, hf_id, revision):
-        assert (hf_id, revision) == ("org/my-model", "main")
+        assert hf_id.endswith("/my-model") and revision == "main"
         return SimpleNamespace(sha=COMMIT, private=self.private, gated=self.gated)
 
     def create_commit(self, **kwargs):
@@ -267,17 +267,24 @@ def test_submission_outside_the_shared_task_has_no_track(run_submit, tmp_path, m
     assert run_submit(*ARGUMENTS, "--no-shared-task", "--yes") == 2
 
 
-@pytest.mark.parametrize("field, value, word", [("private", True, "private"), ("gated", "manual", "gated")])
-def test_models_that_not_everyone_can_read_can_be_submitted(run_submit, monkeypatch, capsys, field, value, word):
+@pytest.mark.parametrize("model, field, value, expected", [
+    ("org/my-model", "private", True, "is private, so give the organizers access"),
+    ("Someone/my-model", "private", True, "nobody else can read it"),
+    ("org/my-model", "gated", "manual", "is gated"),
+    ("someone/my-model", "gated", "auto", "is gated"),
+])
+def test_models_that_not_everyone_can_read_can_be_submitted(run_submit, monkeypatch, capsys, model, field, value, expected):
     monkeypatch.setattr(FakeApi, field, value)
-    assert run_submit(*ARGUMENTS, "--yes") == 0
-    assert f"org/my-model is {word}, so give the organizers access" in capsys.readouterr().out
+    assert run_submit("results", "--model", model, *ARGUMENTS[3:], "--yes") == 0
+    assert expected in capsys.readouterr().out
     assert len(FakeApi.commits) == 1
 
 
-def test_a_private_model_of_a_personal_account_must_move():
-    assert "nobody else can read it" in submit_cli.describe_restriction("someone/my-model", "private", "someone")
-    assert "give the organizers access" in submit_cli.describe_restriction("someone/my-model", "gated", "someone")
+def test_a_shared_task_submission_for_older_boards_gets_a_warning():
+    submission = build_submission(make_records(), {**DETAILS, "version": "v1"}, TRACKS)
+    check = check_submission(submission)
+    assert check.errors == [] and any(f"the shared task uses {CURRENT_VERSION}" in w for w in check.warnings)
+    assert not any("shared task" in w for w in check_submission({**submission, "tracks": None}).warnings)
 
 
 def test_a_read_only_token_is_reported_on_a_dry_run(run_submit, monkeypatch, capsys):
@@ -285,13 +292,15 @@ def test_a_read_only_token_is_reported_on_a_dry_run(run_submit, monkeypatch, cap
     assert "read-only" not in capsys.readouterr().out
     monkeypatch.setattr(FakeApi, "token_role", "read")
     assert run_submit(*ARGUMENTS, "--dry-run") == 0
-    assert "read-only" in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "read-only" in output and "HF_TOKEN" in output
     assert not submit_cli.is_read_only({"name": "someone"})
 
 
 @pytest.mark.parametrize("error_type, status, expected", [
     (HfHubHTTPError, 401, "HF_TOKEN"),
     (HfHubHTTPError, 403, "type Write"),
+    (HfHubHTTPError, 403, "HF_TOKEN"),
     (HfHubHTTPError, 500, "try again"),
     (RepositoryNotFoundError, 401, "does not find the model"),
     (RepositoryNotFoundError, 404, "does not find the model"),

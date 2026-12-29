@@ -32,6 +32,7 @@ from .scoring import (
     score_models,
 )
 from .scoring.collect import RECORD_FIELDS, find_metrics_error
+from .versions import CURRENT_VERSION
 
 SUBMISSION_FORMAT = 1
 SUBMISSIONS_REPO_ID = "steb-benchmark/steb-results"
@@ -139,6 +140,10 @@ def check_submission(
         check.errors.append(
             f"{len(missing)} run(s) of the shared-task preset are missing: {shorten(missing)}. "
             "Run `--preset shared-task` again to add them, or `steb score` for the full list."
+        )
+    if submission["tracks"] and submission["version"] != CURRENT_VERSION:
+        check.warnings.append(
+            f"It enters the shared task with the {submission['version']} boards, but the shared task uses {CURRENT_VERSION}."
         )
     unverified = sorted({f"{e.dataset} {e.task}" for r in check.results.values() for e in r.unverified})
     if unverified:

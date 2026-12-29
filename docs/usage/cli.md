@@ -120,11 +120,15 @@ steb validate
 
 ### Scaffold a New Dataset
 
-```bash
-# HuggingFace dataset
-steb new-dataset my_dataset --type huggingface
+For a Hugging Face dataset:
 
-# Custom dataset with a loader stub
+```bash
+steb new-dataset my_dataset --type huggingface
+```
+
+For a custom dataset, with a loader stub:
+
+```bash
 steb new-dataset my_dataset --type custom
 ```
 
@@ -134,14 +138,11 @@ See [Adding Datasets](../developer/adding-datasets.md) for the full workflow.
 
 Inspect class counts, resolved `n_episodes_per_class`, and any dropped classes for an upcoming benchmark run, without loading a model:
 
+Preview the full benchmark preset, a single task across all supported datasets, or a single dataset:
+
 ```bash
-# Preview the full benchmark preset
 steb preview --preset benchmark
-
-# Preview a single task across all supported datasets
 steb preview --task clustering
-
-# Preview a single dataset
 steb preview --dataset corpus-of-diverse-styles
 ```
 
