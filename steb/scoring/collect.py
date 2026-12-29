@@ -8,7 +8,6 @@ optional key ``data``, the fingerprint of the data the run evaluated (see
 ``steb.fingerprint``), when the run wrote a ``data.json``.
 """
 import json
-import math
 import statistics
 import warnings
 from pathlib import Path
@@ -190,7 +189,8 @@ def find_metrics_error(
     if invalid:
         return f"{', '.join(repr(name) for name in invalid)} is not a number between 0 and 1"
     if PER_SEED_METRIC not in metrics:
-        return None
+        alone = [name for name in SEED_METRICS if name in metrics]
+        return f"{', '.join(repr(name) for name in alone)} needs '{PER_SEED_METRIC}'" if alone else None
 
     scores = metrics[PER_SEED_METRIC]
     if not isinstance(scores, list) or len(scores) != N_CLUSTERING_SEEDS or not all(map(_is_valid_score, scores)):
@@ -216,7 +216,7 @@ def find_single_seed_runs(
     """
     Finds the clustering runs that lack the scores per seed that the boards need.
 
-    Such runs were made before STEB 1.1.0. They count as missing.
+    Usually they were made before STEB 1.1.0. They count as missing.
 
     Args:
         records: The score records.
@@ -254,8 +254,9 @@ def describe_single_seed_runs(
         The message.
     """
     return (
-        f"{len(datasets)} clustering run(s) lack '{PER_SEED_METRIC}', the scores of the {N_CLUSTERING_SEEDS} "
-        "k-means seeds, so they do not count. They were made before STEB 1.1.0. Run them again with: "
+        f"{len(datasets)} clustering run(s) have no valid '{PER_SEED_METRIC}', the scores of the {N_CLUSTERING_SEEDS} "
+        "k-means seeds, so they do not count. Runs made before STEB 1.1.0 do not have it. Run them again with the "
+        "command below, adding the --output-folder, --revision and loading options that you used before:\n"
         f"steb <model> --preset shared-task --force-rerun --dataset {' '.join(datasets)}"
     )
 
@@ -459,4 +460,4 @@ def _is_valid_score(
         True if the value can be scored.
     """
     is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
-    return is_number and math.isfinite(value) and 0 <= value <= 1
+    return is_number and 0 <= value <= 1

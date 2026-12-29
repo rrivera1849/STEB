@@ -15,6 +15,7 @@ import steb.cli.run as cli
 import steb.metrics as metrics_module
 from steb.cli.download import create_download_parser
 from steb.cli.score import DEFAULT_VERSION
+from steb.core import _drop_scores_per_seed
 from steb.downloads.manifest import load_hf_revisions, load_manifest
 from steb.metrics import N_CLUSTERING_SEEDS, calculate_clustering_metrics
 from steb.presets import SHARED_TASK_BOARD_VERSION, get_shared_task_config
@@ -117,21 +118,20 @@ def test_scores_per_seed_reach_the_scores_file_and_the_submission(tmp_path):
     assert old["operational"].components["clustering"] == pytest.approx(40)
 
 
-def make_single_seed_records(extra=()):
+def make_single_seed_records():
     """Records of clustering runs made before the scores per seed were stored."""
     records = make_records()
     for record in records:
         if record["task"] == "clustering":
-            record["metrics"] = {k: v for k, v in make_seed_metrics().items() if k in ("v_measure", *extra)}
+            record["metrics"] = {k: v for k, v in make_seed_metrics().items() if k == "v_measure"}
     return records
 
 
-@pytest.mark.parametrize("extra", [(), ("v_measure_mean", "v_measure_std")])
-def test_runs_without_scores_per_seed_are_rejected_on_v1_1_only(tmp_path, monkeypatch, capsys, extra):
-    records = make_single_seed_records(extra)
+def test_runs_without_scores_per_seed_are_rejected_on_v1_1_only(tmp_path, monkeypatch, capsys):
+    records = make_single_seed_records()
     errors = check_submission(build_submission(records, DETAILS, TRACKS)).errors
-    assert len(errors) == 1 and "53 clustering run(s) lack 'v_measure_per_seed'" in errors[0]
-    assert "--force-rerun" in errors[0]
+    assert len(errors) == 1 and "53 clustering run(s) have no valid 'v_measure_per_seed'" in errors[0]
+    assert "--force-rerun" in errors[0] and "--output-folder" in errors[0]
     assert check_submission(build_submission(records, {**DETAILS, "version": "v1"}, TRACKS)).errors == []
 
     write_results(tmp_path / "results", records)
@@ -143,7 +143,7 @@ def test_runs_without_scores_per_seed_are_rejected_on_v1_1_only(tmp_path, monkey
         captured = capsys.readouterr()
         operational = json.loads(captured.out)["models"]["my-model"]["operational"]
         assert (operational["score"] is None) == warned
-        assert ("53 clustering run(s) lack" in captured.err) == warned
+        assert ("53 clustering run(s) have no valid" in captured.err) == warned
 
 
 @pytest.mark.parametrize("change, message", [
@@ -155,6 +155,7 @@ def test_runs_without_scores_per_seed_are_rejected_on_v1_1_only(tmp_path, monkey
     ({"v_measure_std": 0.11}, "'v_measure_std' does not agree"),
     ({"v_measure": 0.6}, "'v_measure' does not agree"),
     ({"v_measure_mean": None}, "'v_measure_mean' is not a number"),
+    ({"v_measure_per_seed": [10 ** 400] * 50}, "not a list of 50"),
 ])
 def test_inconsistent_scores_per_seed_are_refused_everywhere(tmp_path, change, message):
     records = make_records()
@@ -171,6 +172,45 @@ def test_inconsistent_scores_per_seed_are_refused_everywhere(tmp_path, change, m
     with pytest.warns(UserWarning, match="Ignored the scores per seed"):
         [collected] = collect_scores([tmp_path / "results"])
     assert set(collected["metrics"]) == {"v_measure"}
+
+
+def test_a_mean_without_its_scores_is_refused(tmp_path):
+    records = make_records()
+    for record in records:
+        record["metrics"].pop("v_measure_per_seed", None)
+    write_scores(records, tmp_path / "scores.jsonl")
+    with pytest.raises(ValueError, match="needs 'v_measure_per_seed'"):
+        read_scores(tmp_path / "scores.jsonl")
+    assert "needs 'v_measure_per_seed'" in check_submission(build_submission(records, DETAILS, TRACKS)).errors[0]
+    # A results folder keeps the first seed, so v1 can still score it.
+    write_results(tmp_path / "results", records)
+    collected = collect_scores([tmp_path / "results"])
+    assert all(set(r["metrics"]) == {"v_measure"} for r in collected if r["task"] == "clustering")
+
+
+def test_text_report_gives_one_way_to_redo_single_seed_runs(tmp_path, monkeypatch, capsys):
+    write_results(tmp_path / "results", make_single_seed_records())
+    monkeypatch.setattr("sys.argv", ["steb", "score", str(tmp_path / "results"), "--output", str(tmp_path / "s.jsonl")])
+    with pytest.raises(SystemExit):
+        cli.main()
+    captured = capsys.readouterr()
+    assert "Missing runs" not in captured.out and "Run them with" not in captured.out
+    assert "--force-rerun" in captured.err
+
+
+def test_perfect_clusterings_never_exceed_1(blobs, monkeypatch):
+    monkeypatch.setattr(metrics_module, "v_measure_score", lambda *args: 1.0000000000000002)
+    assert calculate_clustering_metrics(*blobs)["v_measure_per_seed"] == [1.0] * 50
+
+
+def test_scores_per_seed_are_not_printed():
+    printed = _drop_scores_per_seed({**make_seed_metrics(), "submetrics": {"a": make_seed_metrics()}})
+    assert "v_measure_per_seed" not in str(printed) and printed["submetrics"]["a"]["v_measure_mean"] == 0.5
+
+
+def test_versions_are_matched_exactly():
+    with pytest.raises(ValueError, match="Unknown board version"):
+        get_board_path("V1.1")
 
 
 def test_v1_1_is_v1_with_the_mean_as_clustering_score():

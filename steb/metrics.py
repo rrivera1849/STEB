@@ -161,7 +161,8 @@ def _calculate_kmeans_v_measure(
         n_init="auto",
     )
     kmeans.fit(embeddings)
-    return float(v_measure_score(labels, kmeans.labels_))
+    # Rounding can give 1.0000000000000002 for a perfect clustering.
+    return min(float(v_measure_score(labels, kmeans.labels_)), 1.0)
 
 
 def calculate_retrieval_metrics(

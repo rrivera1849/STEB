@@ -82,11 +82,11 @@ def get_board_path(
     Raises:
         ValueError: If STEB does not ship that version.
     """
-    path = BOARDS_DIR / f"{version}.yaml"
-    if not path.exists():
-        available = sorted(p.stem for p in BOARDS_DIR.glob("*.yaml"))
+    # Compared by name, because some disks would also find "V1.1".
+    available = sorted(p.stem for p in BOARDS_DIR.glob("*.yaml"))
+    if version not in available:
         raise ValueError(f"Unknown board version '{version}'. Available versions: {available}.")
-    return path
+    return BOARDS_DIR / f"{version}.yaml"
 
 
 def get_data_reference_path(

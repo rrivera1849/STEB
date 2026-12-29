@@ -200,9 +200,10 @@ The stored results other than clustering were made before every run started from
 A fresh run can differ by up to 0.07 on one probing feature; for LUAR-MUD the v1 operational score was 49.27 against 49.31 on the v1 board.
 Other tasks are not affected.
 
-**`steb score` says that clustering runs lack `v_measure_per_seed`.**
+**`steb score` says that clustering runs have no valid `v_measure_per_seed`.**
 They were made before STEB 1.1.0, which only stored the score of one k-means seed, so `v1.1` cannot score them.
-Run them again with the command that it prints. Without `--force-rerun`, finished runs are skipped.
+Run them again with the command that it prints, adding the `--output-folder`, `--revision` and loading options that you used before.
+Without `--force-rerun`, finished runs are skipped. The command also repeats the other tasks of these datasets.
 
 **`steb score` lists runs "at another episode configuration".**
 They were run with other settings than the boards expect, e.g. with the `benchmark` preset on a dataset whose download is incomplete, or with `-e`/`--n-episodes-per-class`.

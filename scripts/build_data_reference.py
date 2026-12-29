@@ -36,7 +36,7 @@ from tqdm import tqdm
 from steb.core import _iter_task_configs, make_dataset_loader
 from steb.fingerprint import FINGERPRINT_SCHEME, describe_fingerprint, fingerprint_dataset
 from steb.presets import get_shared_task_config
-from steb.scoring.board import BOARDS_DIR
+from steb.scoring.board import get_data_reference_path
 
 DEBUG_MAX_DATASETS = 3
 
@@ -82,7 +82,7 @@ def main() -> int:
     for (dataset, task, episode_config), error in sorted(failures.items()):
         print(f"FAILED {dataset} {task} {episode_config}: {error}", file=sys.stderr, flush=True)
 
-    output = args.output or (None if args.debug else BOARDS_DIR / f"{args.version}_data.json")
+    output = args.output or (None if args.debug else get_data_reference_path(args.version))
     if output is not None:
         write_reference(args.version, fingerprints, unverifiable, Path(output))
         print(f"Wrote {output}", flush=True)

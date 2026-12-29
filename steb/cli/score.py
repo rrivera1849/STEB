@@ -63,6 +63,7 @@ def run_score_command(
     write_scores(records, args.output)
     results = score_models(records, boards, data_reference=data_reference)
 
+    single_seed_runs = find_single_seed_runs(records, boards)
     found = sorted(results)
     lacking = sorted(set(models or []) - set(found))
     report = build_report(results, boards, args.version, has_data_reference=bool(data_reference))
@@ -72,9 +73,11 @@ def run_score_command(
     else:
         print(colored(f"Wrote {len(records)} score records to {args.output}", "cyan"))
         for model in found:
-            print_model_report(model, report["models"][model], boards, report["data_reference"])
+            print_model_report(
+                model, report["models"][model], boards, report["data_reference"], single_seed_runs.get(model, []),
+            )
 
-    for model, datasets in find_single_seed_runs(records, boards).items():
+    for model, datasets in single_seed_runs.items():
         print(colored(f"WARNING: {model}: {describe_single_seed_runs(datasets)}", "yellow"), file=sys.stderr)
     for warning in find_token_cap_runs(args.results_dirs, models or found):
         print(colored(warning, "yellow"), file=sys.stderr)
@@ -217,6 +220,7 @@ def print_model_report(
     model_report: Dict[str, Dict[str, Any]],
     boards: Dict[str, Board],
     has_data_reference: bool = True,
+    single_seed_datasets: Sequence[str] = (),
 ) -> None:
     """
     Prints a model's scores, their breakdown, and what is missing.
@@ -226,6 +230,8 @@ def print_model_report(
         model_report: The model's part of ``build_report``.
         boards: The boards that were scored.
         has_data_reference: Whether STEB ships a data reference for the version.
+        single_seed_datasets: Datasets whose clustering run lacks the scores per
+            seed. They are reported in a warning, not as missing runs.
     """
     print()
     print(colored(f"=== {model} ===", "cyan", attrs=["bold"]))
@@ -253,7 +259,7 @@ def print_model_report(
             print(colored(f"{board_id} breakdown:", "cyan"))
             print("\n".join(lines))
 
-    print_missing(model_report)
+    print_missing(model_report, single_seed_datasets)
     print_data_checks(model_report, has_data_reference)
 
 
@@ -288,17 +294,21 @@ def describe_components(
 
 def print_missing(
     model_report: Dict[str, Dict[str, Any]],
+    single_seed_datasets: Sequence[str] = (),
 ) -> None:
     """
     Prints the runs a model lacks, once each, grouped by task and episode configuration.
 
     Args:
         model_report: The model's part of ``build_report``.
+        single_seed_datasets: Datasets whose clustering run is left out.
     """
     missing: Dict[Tuple[str, str], List[str]] = {}
     mismatched: Dict[Tuple[str, str], Tuple[str, str]] = {}
     for board_report in model_report.values():
         for entry in board_report["missing"]:
+            if entry["task"] == "clustering" and entry["dataset"] in single_seed_datasets:
+                continue
             datasets = missing.setdefault((entry["task"], entry["episode_config"]), [])
             if entry["dataset"] not in datasets:
                 datasets.append(entry["dataset"])
