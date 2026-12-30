@@ -4,6 +4,13 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+import requests
+from huggingface_hub.errors import (
+    HfHubHTTPError,
+    LocalTokenNotFoundError,
+    RepositoryNotFoundError,
+    RevisionNotFoundError,
+)
 
 import scripts.build_leaderboard_data as leaderboard
 import steb.cli.run as cli
@@ -17,10 +24,11 @@ from steb.submission import (
     load_submissions,
     write_submission,
 )
+from steb.versions import CURRENT_VERSION
 
-BOARDS = load_boards(get_board_path("v1"))
+BOARDS = load_boards(get_board_path(CURRENT_VERSION))
 REFERENCE = {(e["dataset"], e["task"], e["episode_config"]): e for e in
-             json.loads(get_data_reference_path("v1").read_text())["entries"]}
+             json.loads(get_data_reference_path(CURRENT_VERSION).read_text())["entries"]}
 COMMIT = "a" * 40
 TRACKS = ["general", "linguistic"]
 DETAILS = {
@@ -30,9 +38,16 @@ DETAILS = {
     "team": "Team A",
     "run_command": "steb org/my-model --preset shared-task",
     "submitted_by": "someone",
-    "version": "v1",
+    "version": CURRENT_VERSION,
 }
 FINGERPRINT_KEYS = ("scheme", "n_classes", "n_texts", "min_texts_per_class", "max_texts_per_class", "sha256")
+
+
+def make_seed_metrics() -> dict:
+    """Clustering metrics that differ between the k-means seeds, with a mean of 0.5."""
+    return {
+        "v_measure": 0.4, "v_measure_mean": 0.5, "v_measure_std": 0.1, "v_measure_per_seed": [0.4, 0.6] * 25,
+    }
 
 
 def make_records(
@@ -47,6 +62,8 @@ def make_records(
                 "episode_config": entry.episode_config, "metrics": {},
             })
             record["metrics"][entry.metric] = 0.5
+            if entry.task == "clustering":
+                record["metrics"].update(make_seed_metrics())
             reference = REFERENCE.get((entry.dataset, entry.task, entry.episode_config))
             if reference:
                 record["data"] = {key: reference[key] for key in FINGERPRINT_KEYS}
@@ -90,7 +107,8 @@ def test_other_data_is_an_error():
 
 @pytest.mark.parametrize("field, value", [
     ("name", "../evil"), ("name", "<b>x</b>"), ("name", ""), ("name", "a\n"), ("hf_id", "no-owner"), ("hf_id", "a/b/c"),
-    ("revision", "main"), ("tracks", ["other"]), ("tracks", "general"), ("tracks", []), ("tracks", ["general", "general"]), ("tracks", [["general"]]), ("team", "  "), ("team", "a\nb"), ("submitted_by", "a/b"), ("team", None), 
+    ("revision", "main"), ("tracks", ["other"]), ("tracks", "general"), ("tracks", []), ("tracks", ["general", "general"]), ("tracks", [["general"]]), ("team", "  "), ("team", "a\nb"), ("submitted_by", "a/b"), ("team", None),
+    ("version", ".."), ("version", "v1."), ("version", "v1/../v1"), ("version", "v1..1"), ("version", ".v1"),
 ])
 def test_invalid_details_are_errors(field, value):
     submission = {**build_submission(make_records(["authorship_retrieval"]), DETAILS, TRACKS), field: value}
@@ -108,7 +126,8 @@ def test_invalid_details_are_errors(field, value):
 def test_malformed_results_are_errors(change):
     submission = build_submission(make_records(["authorship_retrieval"]), DETAILS, TRACKS)
     submission["records"][0].update(change)
-    assert check_submission(submission).errors == ["Result #0 is malformed."]
+    [error] = check_submission(submission).errors
+    assert error.startswith("Result #0 is malformed")
 
 
 def test_other_malformed_files_are_errors():
@@ -135,9 +154,9 @@ def test_merged_submissions_reach_the_leaderboard(tmp_path):
     submission = build_submission(make_records(), DETAILS, TRACKS)
     save(tmp_path, submission)
     baseline = [{**record, "model": "baseline"} for record in make_records()]
-    submissions = load_submissions(tmp_path / "submissions", "v1")
+    submissions = load_submissions(tmp_path / "submissions", CURRENT_VERSION)
     records, info = leaderboard.add_submissions(baseline, {}, submissions)
-    payload = leaderboard.build_payload(records, BOARDS, "v1", info, None)
+    payload = leaderboard.build_payload(records, BOARDS, CURRENT_VERSION, info, None)
     assert set(payload["models"]) == {"baseline", "my-model"}
     assert payload["models"]["my-model"]["url"] == f"https://huggingface.co/org/my-model/tree/{COMMIT}"
     assert info["my-model"]["category"] == leaderboard.SHARED_TASK_CATEGORY
@@ -154,13 +173,13 @@ def test_merged_submissions_must_have_unique_names_and_their_own_path(tmp_path):
     save(tmp_path / "a", submission)
     save(tmp_path / "a", {**submission, "submitted_by": "other"})
     with pytest.raises(ValueError, match="also named"):
-        load_submissions(tmp_path / "a" / "submissions", "v1")
+        load_submissions(tmp_path / "a" / "submissions", CURRENT_VERSION)
 
-    path = tmp_path / "b" / "submissions" / "v1" / "impostor" / "my-model.json"
+    path = tmp_path / "b" / "submissions" / CURRENT_VERSION / "impostor" / "my-model.json"
     path.parent.mkdir(parents=True)
     write_submission(submission, path)
     with pytest.raises(ValueError, match="belongs at"):
-        load_submissions(tmp_path / "b" / "submissions", "v1")
+        load_submissions(tmp_path / "b" / "submissions", CURRENT_VERSION)
 
 
 class FakeApi:
@@ -168,13 +187,15 @@ class FakeApi:
 
     commits: list = []
     private = False
+    gated = False
+    token_role = "write"
 
     def whoami(self):
-        return {"name": "someone"}
+        return {"name": "someone", "auth": {"accessToken": {"role": self.token_role}}}
 
     def model_info(self, hf_id, revision):
-        assert (hf_id, revision) == ("org/my-model", "main")
-        return SimpleNamespace(sha=COMMIT, private=self.private)
+        assert hf_id.endswith("/my-model") and revision == "main"
+        return SimpleNamespace(sha=COMMIT, private=self.private, gated=self.gated)
 
     def create_commit(self, **kwargs):
         self.commits.append(kwargs)
@@ -206,7 +227,7 @@ def test_submit_opens_a_pull_request_with_one_file(run_submit, tmp_path, capsys)
     [commit] = FakeApi.commits
     assert commit["repo_id"] == SUBMISSIONS_REPO_ID and commit["repo_type"] == "dataset" and commit["create_pr"]
     [operation] = commit["operations"]
-    assert operation.path_in_repo == "submissions/v1/someone/my-model.json"
+    assert operation.path_in_repo == "submissions/v1.1/someone/my-model.json"
     assert "https://huggingface.co/pr/1" in capsys.readouterr().out
     assert run_submit("--check", str(tmp_path / "my-model.submission.json")) == 0
 
@@ -256,11 +277,54 @@ def test_submission_outside_the_shared_task_has_no_track(run_submit, tmp_path, m
     assert run_submit(*ARGUMENTS, "--no-shared-task", "--yes") == 2
 
 
-def test_private_models_can_be_submitted(run_submit, monkeypatch, capsys):
-    monkeypatch.setattr(FakeApi, "private", True)
-    assert run_submit(*ARGUMENTS, "--yes") == 0
-    assert "give the organizers access" in capsys.readouterr().out
+@pytest.mark.parametrize("model, field, value, expected", [
+    ("org/my-model", "private", True, "is private, so give the organizers access"),
+    ("Someone/my-model", "private", True, "nobody else can read it"),
+    ("org/my-model", "gated", "manual", "is gated"),
+    ("someone/my-model", "gated", "auto", "is gated"),
+])
+def test_models_that_not_everyone_can_read_can_be_submitted(run_submit, monkeypatch, capsys, model, field, value, expected):
+    monkeypatch.setattr(FakeApi, field, value)
+    assert run_submit("results", "--model", model, *ARGUMENTS[3:], "--yes") == 0
+    assert expected in capsys.readouterr().out
     assert len(FakeApi.commits) == 1
+
+
+def test_a_shared_task_submission_for_older_boards_gets_a_warning():
+    submission = build_submission(make_records(), {**DETAILS, "version": "v1"}, TRACKS)
+    check = check_submission(submission)
+    assert check.errors == [] and any(f"the shared task uses {CURRENT_VERSION}" in w for w in check.warnings)
+    assert not any("shared task" in w for w in check_submission({**submission, "tracks": None}).warnings)
+
+
+def test_a_read_only_token_is_reported_on_a_dry_run(run_submit, monkeypatch, capsys):
+    assert run_submit(*ARGUMENTS, "--dry-run") == 0
+    assert "read-only" not in capsys.readouterr().out
+    monkeypatch.setattr(FakeApi, "token_role", "read")
+    assert run_submit(*ARGUMENTS, "--dry-run") == 0
+    output = capsys.readouterr().out
+    assert "read-only" in output and "HF_TOKEN" in output
+    assert not submit_cli.is_read_only({"name": "someone"})
+
+
+@pytest.mark.parametrize("error_type, status, expected", [
+    (HfHubHTTPError, 401, "HF_TOKEN"),
+    (HfHubHTTPError, 403, "type Write"),
+    (HfHubHTTPError, 403, "HF_TOKEN"),
+    (HfHubHTTPError, 500, "try again"),
+    (RepositoryNotFoundError, 401, "does not find the model"),
+    (RepositoryNotFoundError, 404, "does not find the model"),
+    (RevisionNotFoundError, 404, "no such revision"),
+])
+def test_hugging_face_errors_say_what_to_do(error_type, status, expected):
+    response = requests.Response()
+    response.status_code = status
+    message = submit_cli.describe_error(error_type("details from the server", response=response))
+    assert expected in message and "details from the server" in message
+
+
+def test_a_missing_token_asks_to_log_in():
+    assert submit_cli.describe_error(LocalTokenNotFoundError("no token")) == "Log in to Hugging Face first: hf auth login"
 
 
 def test_bad_results_are_not_submitted(run_submit, tmp_path):

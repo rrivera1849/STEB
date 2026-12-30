@@ -6,10 +6,10 @@ STEB is a framework for evaluating style text embeddings across a variety of tas
 
 ## Installation
 
-STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `python3.12` below if your default is older.
+STEB needs Python 3.11, 3.12 or 3.13. Python 3.14 does not work yet. Check with `python3 --version`, and use e.g. `python3.12` below if your default is another version.
 
 ```bash
-python3 -m venv steb-env  # Python 3.11 or newer
+python3 -m venv steb-env
 source steb-env/bin/activate
 pip install steb
 steb download
@@ -25,7 +25,7 @@ source venv/bin/activate
 pip install -e .
 ```
 
-`steb download` gets every dataset of the current benchmark version (v1) from its original source, pinned to the exact version the benchmark was scored on: a checksum for each downloaded file, a commit for each GitHub repository and a revision for each Hugging Face dataset. Each dataset is checked against its pinned hash before it is kept, so a source that has changed is reported instead of silently giving other data. The list is in [`steb/downloads/manifests/v1.yaml`](https://github.com/rrivera1849/STEB/blob/main/steb/downloads/manifests/v1.yaml). It needs `git` and about 7 GB of disk space, and saves to `~/.local/share/steb/raw_datasets` by default.
+`steb download` gets every dataset of the current benchmark version (v1.1, which uses the data of v1) from its original source, pinned to the exact version the benchmark was scored on: a checksum for each downloaded file, a commit for each GitHub repository and a revision for each Hugging Face dataset. Each dataset is checked against its pinned hash before it is kept, so a source that has changed is reported instead of silently giving other data. The list is in [`steb/downloads/manifests/v1.yaml`](https://github.com/rrivera1849/STEB/blob/main/steb/downloads/manifests/v1.yaml). It needs `git` and about 7 GB of disk space, and saves to `~/.local/share/steb/raw_datasets` by default.
 
 Datasets we built ourselves come from [`steb-benchmark/steb-data`](https://huggingface.co/datasets/steb-benchmark/steb-data) on Hugging Face, at a pinned revision and with verified checksums.
 
@@ -135,13 +135,35 @@ For the full reference — CLI flags, task descriptions, supported model types, 
 
 To get your model on the [leaderboard](https://huggingface.co/spaces/steb-benchmark/steb-leaderboard):
 
-```bash
-steb check "<org/your-model>"                                                  # 1. check that it loads and embeds correctly
-steb "<org/your-model>" --preset shared-task --output-folder my_results        # 2. run everything that is scored
-steb score my_results                                                          # 3. see your scores
-hf auth login                                                                  # 4. log in to Hugging Face, with write access
-steb submit my_results --model "<org/your-model>"                              # 5. submit
-```
+1. Check that it loads and embeds correctly:
+
+    ```bash
+    steb check "<org/your-model>"
+    ```
+
+2. Run everything that is scored:
+
+    ```bash
+    steb "<org/your-model>" --preset shared-task --output-folder my_results
+    ```
+
+3. See your scores:
+
+    ```bash
+    steb score my_results
+    ```
+
+4. Log in to Hugging Face, with a token of type Write:
+
+    ```bash
+    hf auth login
+    ```
+
+5. Submit:
+
+    ```bash
+    steb submit my_results --model "<org/your-model>"
+    ```
 
 `steb submit` checks your results and opens a pull request on [`steb-benchmark/steb-results`](https://huggingface.co/datasets/steb-benchmark/steb-results).
 It asks whether you are entering the [StyleMatters shared task](https://stylematters.info/shared-task.html); if not, your model is only added to the leaderboard.

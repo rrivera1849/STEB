@@ -1,4 +1,4 @@
-"""Checks that the shared-task preset runs exactly what the v1 boards score."""
+"""Checks that the shared-task preset runs exactly what the shared-task boards score."""
 import sys
 
 import pytest

@@ -492,6 +492,26 @@ def _matches_submetric_predicate(metadata: Optional[Dict[str, Any]], spec: Dict[
     raise ValueError(f"Unknown submetric 'sides' value: {sides!r}")
 
 
+def _drop_scores_per_seed(
+    metrics: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Leaves the scores per k-means seed out of metrics that are printed.
+
+    They are in the metrics file, and would fill the screen.
+
+    Args:
+        metrics: The metrics of a run, with or without submetrics.
+
+    Returns:
+        The metrics without them, at every level.
+    """
+    return {
+        name: _drop_scores_per_seed(value) if isinstance(value, dict) else value
+        for name, value in metrics.items() if name != "v_measure_per_seed"
+    }
+
+
 def _evaluate_submetrics(
     submetrics_config: Dict[str, Union[List[str], Dict[str, Any]]],
     processed_data: Any,
@@ -561,7 +581,7 @@ def _evaluate_submetrics(
             sub_X, sub_y = zip(*filtered)
             sub_metrics = task.evaluate(list(sub_X), list(sub_y))
             submetrics[sub_name] = sub_metrics
-            print(colored(f"    -> Submetric '{sub_name}': {sub_metrics}", "green"))
+            print(colored(f"    -> Submetric '{sub_name}': {_drop_scores_per_seed(sub_metrics)}", "green"))
         except Exception as e:
             error_msg = f"{type(e).__name__}: {e}"
             print(colored(f"    FAILED submetric '{sub_name}': {error_msg}", "red"))
@@ -1150,7 +1170,7 @@ def evaluate(
             with open(metrics_path, "w+") as ouf:
                 ouf.write(json.dumps(metrics))
 
-            print(colored(f"    -> Metrics: {metrics}", "green"))
+            print(colored(f"    -> Metrics: {_drop_scores_per_seed(metrics)}", "green"))
             successes.append((dataset_name, episode_size, current_task_name))
 
         except Exception as e:

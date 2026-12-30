@@ -2,10 +2,10 @@
 
 ## Installation
 
-STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `python3.12` below if your default is older.
+STEB needs Python 3.11, 3.12 or 3.13. Python 3.14 does not work yet. Check with `python3 --version`, and use e.g. `python3.12` below if your default is another version.
 
 ```bash
-python3 -m venv steb-env  # Python 3.11 or newer
+python3 -m venv steb-env
 source steb-env/bin/activate
 pip install steb
 ```
@@ -30,7 +30,7 @@ Some datasets need to be downloaded before use:
 steb download
 ```
 
-Every dataset comes from its original source, pinned to the exact version the benchmark was scored on (a checksum per file, a commit per GitHub repository, a revision per Hugging Face dataset), and is checked against its pinned hash before it is kept. The pins are in `steb/downloads/manifests/v1.yaml`. It needs `git`. Data are saved to `~/.local/share/steb/raw_datasets` unless you set another location (see [Configuration](#configuration)), and the log is written to `steb_download.log` there.
+Every dataset comes from its original source, pinned to the exact version the benchmark was scored on (a checksum per file, a commit per GitHub repository, a revision per Hugging Face dataset), and is checked against its pinned hash before it is kept. The pins are in `steb/downloads/manifests/v1.yaml`, which v1.1 shares. It needs `git`. Data are saved to `~/.local/share/steb/raw_datasets` unless you set another location (see [Configuration](#configuration)), and the log is written to `steb_download.log` there.
 
 - **Skipping**: datasets that are already present are skipped.
 - **Failures**: a failed download is retried up to three times, and an interrupted transfer is resumed. The command then continues with the other datasets, lists what is missing at the end and exits with status 1. Run it again to retry only the missing datasets.

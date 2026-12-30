@@ -20,7 +20,7 @@ steb --preset sanity "rrivera1849/LUAR-MUD"
 steb --preset shared-task "rrivera1849/LUAR-MUD"
 ```
 
-The `shared-task` preset runs exactly the runs that the `v1` boards score, each at the episode configuration the boards expect, and nothing else. See the [Shared Task Walkthrough](../shared-task.md).
+The `shared-task` preset runs exactly the runs that the `v1.1` boards score, each at the episode configuration the boards expect, and nothing else. See the [Shared Task Walkthrough](../shared-task.md).
 
 Two options restrict a preset without changing its settings:
 
@@ -108,7 +108,7 @@ steb score results --model LUAR-MUD
 steb score my_results --version paper --output my_scores.jsonl --json
 ```
 
-Writes the tidy `scores.jsonl` for the results folders given (default: the results directory) and prints each model's scores on every board of a version (`v1` by default), with task, axis and column breakdowns, the boards it is complete on, and the runs that are missing or at another episode configuration. It reads only the given results and the board file shipped with STEB.
+Writes the tidy `scores.jsonl` for the results folders given (default: the results directory) and prints each model's scores on every board of a version (`v1.1` by default), with task, axis and column breakdowns, the boards it is complete on, and the runs that are missing or at another episode configuration. It reads only the given results and the board file shipped with STEB.
 
 ### Validate Configs
 
@@ -120,11 +120,15 @@ steb validate
 
 ### Scaffold a New Dataset
 
-```bash
-# HuggingFace dataset
-steb new-dataset my_dataset --type huggingface
+For a Hugging Face dataset:
 
-# Custom dataset with a loader stub
+```bash
+steb new-dataset my_dataset --type huggingface
+```
+
+For a custom dataset, with a loader stub:
+
+```bash
 steb new-dataset my_dataset --type custom
 ```
 
@@ -132,16 +136,11 @@ See [Adding Datasets](../developer/adding-datasets.md) for the full workflow.
 
 ### Preview Dataset Statistics
 
-Inspect class counts, resolved `n_episodes_per_class`, and any dropped classes for an upcoming benchmark run, without loading a model:
+Inspect class counts, resolved `n_episodes_per_class`, and any dropped classes for an upcoming benchmark run, without loading a model. You can preview the full benchmark preset, a single task across all supported datasets, or a single dataset:
 
 ```bash
-# Preview the full benchmark preset
 steb preview --preset benchmark
-
-# Preview a single task across all supported datasets
 steb preview --task clustering
-
-# Preview a single dataset
 steb preview --dataset corpus-of-diverse-styles
 ```
 

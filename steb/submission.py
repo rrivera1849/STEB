@@ -23,13 +23,16 @@ from huggingface_hub import CommitOperationAdd, HfApi
 from .fingerprint import is_fingerprint
 from .scoring import (
     BoardResult,
+    describe_single_seed_runs,
+    find_single_seed_runs,
     get_board_path,
     get_data_reference_path,
     load_boards,
     load_data_reference,
     score_models,
 )
-from .scoring.collect import RECORD_FIELDS, _is_valid_score
+from .scoring.collect import RECORD_FIELDS, find_metrics_error
+from .versions import CURRENT_VERSION
 
 SUBMISSION_FORMAT = 1
 SUBMISSIONS_REPO_ID = "steb-benchmark/steb-results"
@@ -46,7 +49,7 @@ FIELD_PATTERNS: Dict[str, str] = {
     "team": r"(?=.*\S)[^\r\n]{1,100}",
     "run_command": r"(?=.*\S)[^\r\n]{1,1000}",
     "submitted_by": NAME_PATTERN,
-    "version": r"[A-Za-z0-9]+",
+    "version": r"[A-Za-z0-9]+(\.[A-Za-z0-9]+)*",
 }
 
 
@@ -126,13 +129,21 @@ def check_submission(
             f"{len(differing)} run(s) evaluated other data than the reference: {shorten(differing)}. "
             "Run `steb score` for how to fix them."
         )
+    single_seed = find_single_seed_runs(submission["records"], boards).get(submission["name"], [])
+    if single_seed:
+        check.errors.append(describe_single_seed_runs(single_seed))
     missing = sorted({
         f"{e.dataset} {e.task}" for r in check.results.values() for e in (*r.missing, *(m.entry for m in r.mismatched))
+        if (e.task, e.dataset) not in {("clustering", dataset) for dataset in single_seed}
     })
     if missing:
         check.errors.append(
             f"{len(missing)} run(s) of the shared-task preset are missing: {shorten(missing)}. "
             "Run `--preset shared-task` again to add them, or `steb score` for the full list."
+        )
+    if submission["tracks"] and submission["version"] != CURRENT_VERSION:
+        check.warnings.append(
+            f"It enters the shared task with the {submission['version']} boards, but the shared task uses {CURRENT_VERSION}."
         )
     unverified = sorted({f"{e.dataset} {e.task}" for r in check.results.values() for e in r.unverified})
     if unverified:
@@ -168,7 +179,7 @@ def find_format_errors(
     seen = set()
     for i, record in enumerate(records):
         if not is_valid_record(record, submission.get("name")):
-            errors.append(f"Result #{i} is malformed.")
+            errors.append(f"Result #{i} is malformed{describe_metrics_error(record)}.")
             continue
         key = (record["dataset"], record["task"])
         if key in seen:
@@ -214,9 +225,28 @@ def is_valid_record(
         and record["model"] == name
         and all(isinstance(record[key], str) for key in ("dataset", "task", "episode_config"))
         and isinstance(record["metrics"], dict)
-        and all(_is_valid_score(value) for value in record["metrics"].values())
+        and find_metrics_error(record["metrics"]) is None
         and ("data" not in record or is_fingerprint(record["data"]))
     )
+
+
+def describe_metrics_error(
+    record: Any,
+) -> str:
+    """
+    Describes what is wrong with the metrics of a malformed record.
+
+    Args:
+        record: The record.
+
+    Returns:
+        E.g. ``": 'mrr' is not a number between 0 and 1"``, or an empty string
+        if something other than the metrics is wrong.
+    """
+    if not isinstance(record, dict) or not isinstance(record.get("metrics"), dict):
+        return ""
+    error = find_metrics_error(record["metrics"])
+    return f": {error}" if error else ""
 
 
 def load_submissions(
@@ -350,9 +380,9 @@ def resolve_model(
     hf_id: str,
     revision: str,
     api: HfApi,
-) -> Tuple[str, bool]:
+) -> Tuple[str, Optional[str]]:
     """
-    Resolves a model's revision to the commit it points to now.
+    Resolves a model's revision to the commit it points to now, and who can read the model.
 
     Args:
         hf_id: The model's Hub id.
@@ -360,10 +390,13 @@ def resolve_model(
         api: The Hugging Face client.
 
     Returns:
-        The full commit hash, and whether the model is private.
+        The full commit hash, and ``"private"`` or ``"gated"`` if not everyone
+        can download the model, else None.
     """
     info = api.model_info(hf_id, revision=revision)
-    return info.sha, bool(info.private)
+    if info.private:
+        return info.sha, "private"
+    return info.sha, "gated" if info.gated else None
 
 
 def get_steb_version() -> str:
