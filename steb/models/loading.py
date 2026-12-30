@@ -23,6 +23,13 @@ ST_WORD_EMBEDDINGS_FILENAME = "wordembedding_config.json"
 
 APPROVED_REMOTE_CODE_PATH = os.path.join(os.path.dirname(__file__), "approved_remote_code.json")
 
+# Hub models whose main branch moved to a model type that older transformers versions lack:
+# {model: (model type, last commit that works without it)}. The weights are the same.
+COMMITS_BEFORE_NEW_TYPE = {
+    "Alibaba-NLP/gte-base-en-v1.5": ("gte", "a829fd0e060bb84554da0dfd354d0de0f7712b7f"),
+    "Alibaba-NLP/gte-large-en-v1.5": ("gte", "104333d6af6f97649377c2afbde10a7704870c7b"),
+}
+
 ST_NAMESPACE = "sentence_transformers."
 TRUSTED_ACTIVATION_NAMESPACE = "torch.nn."
 
@@ -107,6 +114,27 @@ def precision_kwargs(
         return {}
     # Version 5 also accepts this name, and it is the only one of version 4.55.
     return {"torch_dtype": torch.float32}
+
+
+def resolve_default_revision(
+    model_name_or_path: str,
+    revision: Optional[str],
+) -> Optional[str]:
+    """
+    Picks the commit to load if the main branch needs a newer transformers version.
+
+    Args:
+        model_name_or_path: The name or path of the model.
+        revision: The Hub revision that was requested, or None.
+
+    Returns:
+        The requested revision if there is one, else a commit that the installed
+        transformers version can load, or None for the main branch.
+    """
+    if revision is not None or model_name_or_path not in COMMITS_BEFORE_NEW_TYPE:
+        return revision
+    new_type, commit = COMMITS_BEFORE_NEW_TYPE[model_name_or_path]
+    return None if new_type in CONFIG_MAPPING else commit
 
 
 def apply_remote_code_approval(

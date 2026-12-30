@@ -13,8 +13,9 @@ from huggingface_hub import snapshot_download
 from transformers import AutoModel, T5Config
 
 import steb.cli.run as cli
+import steb.core as core
 from steb.core import evaluate, get_model
-from steb.models import lisa_model
+from steb.models import lisa_model, loading
 from steb.models.hf_model import HFModel
 from steb.models.lisa_helpers.enc_t5_modeling import EncT5ForSequenceClassification
 from steb.models.loading import (
@@ -23,6 +24,7 @@ from steb.models.loading import (
     describe_sentence_transformer_config,
     load_approved_remote_code,
     precision_kwargs,
+    resolve_default_revision,
 )
 from steb.models.sentence_transformer_model import SentenceTransformerModel
 
@@ -182,6 +184,36 @@ class TestAttention:
 
         assert model.model_type == "lisa"
         assert model.model.encoder.config._attn_implementation == "eager"
+
+
+class TestDefaultRevision:
+    """Verify the commit that is loaded if the main branch needs a newer transformers version."""
+
+    GTE = "Alibaba-NLP/gte-base-en-v1.5"
+
+    def test_older_commit_only_without_the_new_type(self, monkeypatch):
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {"bert": None})
+        assert resolve_default_revision(self.GTE, None) == loading.COMMITS_BEFORE_NEW_TYPE[self.GTE][1]
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {"gte": None})
+        assert resolve_default_revision(self.GTE, None) is None
+
+    def test_requested_revision_and_other_models_are_kept(self, monkeypatch):
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {})
+        assert resolve_default_revision(self.GTE, "main") == "main"
+        assert resolve_default_revision("roberta-base", None) is None
+
+    def test_the_commit_reaches_the_loader_and_the_record(self, monkeypatch, capsys):
+        """Detection and loading use the same commit."""
+        seen = []
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {})
+        monkeypatch.setattr(core, "_detect_model_type", lambda _, __, revision: seen.append(revision) or "hf")
+        monkeypatch.setattr(core, "_warn_if_pooling_differs", lambda *_: None)
+        monkeypatch.setattr(HFModel, "__init__", lambda self, _, revision, **__: setattr(self, "revision", revision))
+
+        model = get_model(self.GTE)
+
+        assert seen == [model.revision] == [loading.COMMITS_BEFORE_NEW_TYPE[self.GTE][1]]
+        assert model.revision in capsys.readouterr().out
 
 
 class TestRemoteCodeOff:
