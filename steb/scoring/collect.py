@@ -2,12 +2,13 @@
 
 Each record is a dict with the keys ``model``, ``dataset``, ``task``,
 ``episode_config`` and ``metrics``. Metric values are the raw, unrounded
-values between 0 and 1. A missing run has no record. A record also has the
+values between 0 and 1, and ``v_measure_per_seed`` is a list of them, one per
+k-means seed. A missing run has no record. A record also has the
 optional key ``data``, the fingerprint of the data the run evaluated (see
 ``steb.fingerprint``), when the run wrote a ``data.json``.
 """
 import json
-import math
+import statistics
 import warnings
 from pathlib import Path
 from typing import Any, Collection, Dict, Iterable, List, Optional, Sequence, Tuple, Union
@@ -15,6 +16,7 @@ from typing import Any, Collection, Dict, Iterable, List, Optional, Sequence, Tu
 from tqdm import tqdm
 
 from ..fingerprint import DATA_FILE, FINGERPRINT_FIELDS, is_fingerprint
+from ..metrics import N_CLUSTERING_SEEDS
 from ..presets import get_benchmark_config
 from .board import Board
 
@@ -28,10 +30,17 @@ TASK_METRICS: Dict[str, str] = {
     "probing": "average",
 }
 
-# Metrics kept in addition to the primary one, because some boards score them.
+# Metrics kept in addition to the primary one, if the run has them, because some
+# boards score them. Clustering also keeps ``SEED_METRICS``.
 EXTRA_TASK_METRICS: Dict[str, List[str]] = {
     "order_alignment": ["acc_mean"],
 }
+
+# What a clustering run has over all k-means seeds. The mean only counts together
+# with the scores it is the mean of.
+PER_SEED_METRIC = "v_measure_per_seed"
+SEED_METRICS = ("v_measure_mean", "v_measure_std", PER_SEED_METRIC)
+SEED_TOLERANCE = 1e-9
 
 RECORD_FIELDS = ("model", "dataset", "task", "episode_config", "metrics")
 
@@ -130,7 +139,7 @@ def read_scores(
 
     Raises:
         ValueError: If a line lacks a field, holds a metric that is not a
-            number between 0 and 1, holds a ``data`` field that is not a
+            number between 0 and 1, holds seed scores that do not agree, holds a ``data`` field that is not a
             fingerprint, or repeats an earlier run.
     """
     records = []
@@ -145,9 +154,9 @@ def read_scores(
             if missing_fields:
                 raise ValueError(f"{path}:{line_number}: missing fields {missing_fields}.")
 
-            invalid = [k for k, v in record["metrics"].items() if not _is_valid_score(v)]
-            if invalid:
-                raise ValueError(f"{path}:{line_number}: metrics {invalid} are not between 0 and 1.")
+            error = find_metrics_error(record["metrics"])
+            if error:
+                raise ValueError(f"{path}:{line_number}: {error}.")
             if "data" in record and not is_fingerprint(record["data"]):
                 raise ValueError(f"{path}:{line_number}: 'data' is not a data fingerprint.")
 
@@ -158,6 +167,98 @@ def read_scores(
             seen.add(key)
             records.append(record)
     return records
+
+
+def find_metrics_error(
+    metrics: Dict[str, Any],
+) -> Optional[str]:
+    """
+    Finds what is wrong with the metrics of a score record.
+
+    Every metric must be a number between 0 and 1. The scores per k-means seed
+    must be one such number for each seed, and agree with ``v_measure`` (the
+    first seed), the mean and the standard deviation.
+
+    Args:
+        metrics: The metrics of the record.
+
+    Returns:
+        The problem, or None if there is none.
+    """
+    invalid = [name for name, value in metrics.items() if name != PER_SEED_METRIC and not _is_valid_score(value)]
+    if invalid:
+        return f"{', '.join(repr(name) for name in invalid)} is not a number between 0 and 1"
+    if PER_SEED_METRIC not in metrics:
+        alone = [name for name in SEED_METRICS if name in metrics]
+        return f"{', '.join(repr(name) for name in alone)} needs '{PER_SEED_METRIC}'" if alone else None
+
+    scores = metrics[PER_SEED_METRIC]
+    if not isinstance(scores, list) or len(scores) != N_CLUSTERING_SEEDS or not all(map(_is_valid_score, scores)):
+        return f"'{PER_SEED_METRIC}' is not a list of {N_CLUSTERING_SEEDS} numbers between 0 and 1"
+    expected = {
+        TASK_METRICS["clustering"]: scores[0],
+        "v_measure_mean": statistics.fmean(scores),
+        "v_measure_std": statistics.pstdev(scores),
+    }
+    differing = [
+        name for name, value in expected.items()
+        if name not in metrics or abs(metrics[name] - value) > SEED_TOLERANCE
+    ]
+    if differing:
+        return f"{', '.join(repr(name) for name in differing)} does not agree with '{PER_SEED_METRIC}'"
+    return None
+
+
+def find_single_seed_runs(
+    records: Iterable[Dict[str, Any]],
+    boards: Dict[str, Board],
+) -> Dict[str, List[str]]:
+    """
+    Finds the clustering runs that lack the scores per seed that the boards need.
+
+    Usually they were made before STEB 1.1.0. They count as missing.
+
+    Args:
+        records: The score records.
+        boards: The boards that the records are scored on.
+
+    Returns:
+        A dict mapping each model with such runs to their datasets, sorted.
+        It is empty if the boards do not score the mean over the seeds.
+    """
+    configs = {
+        entry.dataset: entry.episode_config
+        for board in boards.values() for entry in board.entries if entry.metric == "v_measure_mean"
+    }
+    found: Dict[str, List[str]] = {}
+    for record in records:
+        if (
+            record["task"] == "clustering"
+            and configs.get(record["dataset"]) == record["episode_config"]
+            and PER_SEED_METRIC not in record["metrics"]
+        ):
+            found.setdefault(record["model"], []).append(record["dataset"])
+    return {model: sorted(datasets) for model, datasets in found.items()}
+
+
+def describe_single_seed_runs(
+    datasets: Sequence[str],
+) -> str:
+    """
+    Explains why clustering runs without scores per seed do not count, and how to redo them.
+
+    Args:
+        datasets: The datasets of a model, from ``find_single_seed_runs``.
+
+    Returns:
+        The message.
+    """
+    return (
+        f"{len(datasets)} clustering run(s) have no valid '{PER_SEED_METRIC}', the scores of the {N_CLUSTERING_SEEDS} "
+        "k-means seeds, so they do not count. Runs made before STEB 1.1.0 do not have it. Run them again with the "
+        "command below, adding the --output-folder, --revision and loading options that you used before:\n"
+        f"steb <model> --preset shared-task --force-rerun --dataset {' '.join(datasets)}"
+    )
 
 
 def get_canonical_episode_configs() -> Dict[str, str]:
@@ -250,17 +351,45 @@ def _read_run(
         return None
 
     kept = [primary_metric, *EXTRA_TASK_METRICS.get(task, [])]
+    selected = {name: metrics[name] for name in kept if _is_valid_score(metrics.get(name))}
+    if task == "clustering":
+        selected.update(_read_seed_metrics(metrics, metrics_file))
     record = {
         "model": model_dir.name,
         "dataset": dataset,
         "task": task,
         "episode_config": folder.name,
-        "metrics": {name: metrics[name] for name in kept if _is_valid_score(metrics.get(name))},
+        "metrics": selected,
     }
     data = _read_data_fingerprint(folder / task / DATA_FILE)
     if data is not None:
         record["data"] = data
     return record
+
+
+def _read_seed_metrics(
+    metrics: Dict[str, Any],
+    metrics_file: Path,
+) -> Dict[str, Any]:
+    """
+    Reads what a clustering run has over all k-means seeds.
+
+    Args:
+        metrics: The metrics of the run.
+        metrics_file: The file they come from, for warnings.
+
+    Returns:
+        The ``SEED_METRICS``, or nothing if the run lacks the scores per seed
+        or they are not valid (with a warning).
+    """
+    if PER_SEED_METRIC not in metrics:
+        return {}
+    primary_metric = TASK_METRICS["clustering"]
+    error = find_metrics_error({name: metrics.get(name) for name in (primary_metric, *SEED_METRICS)})
+    if error:
+        warnings.warn(f"Ignored the scores per seed of {metrics_file}: {error}.")
+        return {}
+    return {name: metrics[name] for name in SEED_METRICS}
 
 
 def _read_data_fingerprint(
@@ -331,4 +460,4 @@ def _is_valid_score(
         True if the value can be scored.
     """
     is_number = isinstance(value, (int, float)) and not isinstance(value, bool)
-    return is_number and math.isfinite(value) and 0 <= value <= 1
+    return is_number and 0 <= value <= 1

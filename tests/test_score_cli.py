@@ -17,7 +17,7 @@ from steb.scoring import (
     score_models,
 )
 
-BOARDS = load_boards(get_board_path("v1"))
+BOARDS = load_boards(get_board_path("v1.1"))
 RETRIEVAL_ENTRIES = BOARDS["authorship_retrieval"].entries
 
 
@@ -82,7 +82,7 @@ def test_json_report_matches_score_models(monkeypatch, results_dir, tmp_path, ca
     report = json.loads(capsys.readouterr().out)
     expected = score_models(collect_scores([results_dir], boards=BOARDS), BOARDS)["my-model"]
     boards = report["models"]["my-model"]
-    assert report["version"] == "v1"
+    assert report["version"] == "v1.1"
     assert set(boards) == set(BOARDS)
     for board_id, result in expected.items():
         assert boards[board_id]["score"] == result.score
@@ -166,7 +166,7 @@ def test_old_results_are_scored_but_unverified(monkeypatch, results_dir, tmp_pat
 
 
 def test_run_on_other_data_is_reported_and_does_not_count(monkeypatch, results_dir, tmp_path, capsys):
-    reference = load_data_reference(get_data_reference_path("v1"))
+    reference = load_data_reference(get_data_reference_path("v1.1"))
     for entry in RETRIEVAL_ENTRIES:
         _write_data(results_dir, "my-model", entry, reference[entry.dataset, entry.task, entry.episode_config])
     wrong = RETRIEVAL_ENTRIES[0]

@@ -2,9 +2,10 @@ from collections import defaultdict
 from typing import Any, Dict, List, Sequence, Tuple
 
 from .core import get_supported_datasets, get_supported_tasks
+from .versions import CURRENT_VERSION
 
 # The board version that the shared-task preset runs.
-SHARED_TASK_BOARD_VERSION = "v1"
+SHARED_TASK_BOARD_VERSION = CURRENT_VERSION
 
 
 def get_benchmark_config() -> Dict[str, Any]:

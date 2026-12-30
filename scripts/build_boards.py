@@ -6,8 +6,13 @@ board, to ``<output-dir>/<version>.yaml``. The script refuses to write
 anything unless every listed model has every score that the boards need, and
 never overwrites an existing board file.
 
+A version in ``DERIVED_VERSIONS`` is not clustered again. It copies the boards of
+an earlier version and only replaces the metric of some tasks, so it reads no
+results.
+
 Usage:
     python -m scripts.build_boards v1
+    python -m scripts.build_boards v1.1
     python -m scripts.build_boards paper --output-dir /tmp/boards
     python -m scripts.build_boards paper --debug
 """
@@ -22,7 +27,7 @@ import yaml
 
 from steb.presets import get_benchmark_config
 from steb.scoring import TASK_METRICS, BoardEntry, collect_scores, find_missing_entries
-from steb.scoring.board import BOARDS_DIR
+from steb.scoring.board import BOARDS_DIR, get_board_path
 
 from .benchmark_clustering.__main__ import parse_models_file
 from .benchmark_clustering.auto_cluster import (
@@ -81,6 +86,11 @@ VERSIONS: Dict[str, Version] = {
     ),
 }
 
+# Derived version -> (version it copies, task -> metric that it scores instead).
+DERIVED_VERSIONS: Dict[str, Tuple[str, Dict[str, str]]] = {
+    "v1.1": ("v1", {"clustering": "v_measure_mean"}),
+}
+
 # Application boards: (id, title, ranked).
 APPLICATION_BOARDS: List[Tuple[str, str, bool]] = [
     ("ai_text_detection", "AI-text detection", True),
@@ -112,7 +122,7 @@ def parse_args() -> argparse.Namespace:
         The parsed arguments.
     """
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("version", choices=sorted(VERSIONS), help="Board version to build.")
+    parser.add_argument("version", choices=sorted([*VERSIONS, *DERIVED_VERSIONS]), help="Board version to build.")
     parser.add_argument(
         "--results-dirs",
         type=Path,
@@ -193,6 +203,28 @@ def build_boards(
     ]
 
 
+def derive_boards(
+    version: str,
+) -> Dict[str, Any]:
+    """
+    Builds a version that copies the boards of an earlier one.
+
+    Args:
+        version: A key of ``DERIVED_VERSIONS``.
+
+    Returns:
+        The content of the board file: that of the earlier version, with only
+        the version and the replaced metrics changed.
+    """
+    base, metrics = DERIVED_VERSIONS[version]
+    content = yaml.safe_load(get_board_path(base).read_text(encoding="utf-8"))
+    boards = [
+        {**board, "entries": [{**e, "metric": metrics.get(e["task"], e["metric"])} for e in board["entries"]]}
+        for board in content["boards"]
+    ]
+    return {**content, "version": version, "derived_from": base, "boards": boards}
+
+
 def write_boards(
     version: str,
     boards: List[Dict[str, Any]],
@@ -208,15 +240,28 @@ def write_boards(
         models: The models that the clustering was frozen from.
         path: The file to write.
     """
+    write_board_file({
+        "version": version,
+        "frozen_from": {"threshold": THRESHOLD, "models": list(models)},
+        "boards": boards,
+    }, path)
+
+
+def write_board_file(
+    content: Dict[str, Any],
+    path: Path,
+) -> None:
+    """
+    Writes the content of a board file under the header of frozen files.
+
+    Args:
+        content: The version, where it comes from, and the boards.
+        path: The file to write.
+    """
     header = (
         "# Frozen by scripts/build_boards.py. Do not edit or regenerate this file:\n"
         "# new results can yield other clusters, which would change every published score.\n"
     )
-    content = {
-        "version": version,
-        "frozen_from": {"threshold": THRESHOLD, "models": list(models)},
-        "boards": boards,
-    }
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         header + _to_yaml(content),
@@ -493,6 +538,15 @@ def main() -> None:
     path = args.output_dir / f"{args.version}.yaml"
     if path.exists() and not args.debug:
         sys.exit(f"{path} is already frozen. Pass another --output-dir to compare against it.")
+
+    if args.version in DERIVED_VERSIONS:
+        content = derive_boards(args.version)
+        if args.debug:
+            print(_to_yaml(content))
+            return
+        write_board_file(content, path)
+        print(f"Wrote {path}")
+        return
 
     models = sorted(parse_models_file(str(args.models_file)))
     if args.debug:

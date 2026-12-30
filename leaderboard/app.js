@@ -3,8 +3,8 @@
 // Data files are written by scripts/build_leaderboard_data.py. They are loaded
 // with <script> tags, not fetch(), so that the page also works from disk.
 const DATA_GLOBAL = "STEB_LEADERBOARD_DATA";
-const VERSIONS = ["v1", "paper"];
-const DEFAULT_VERSION = "v1";
+const VERSIONS = ["v1.1", "v1", "paper"];
+const DEFAULT_VERSION = "v1.1";
 const TABS = ["operational", "attributes", "multilingual", "applications", "shared"];
 const DEFAULT_TAB = "operational";
 
@@ -64,7 +64,10 @@ const TRACKS = [
 ];
 
 const VERSION_NOTES = {
-  v1: (data) => `Shared-task version: ${countDatasets(data)} datasets, boards frozen ${data.frozen_date || "(unknown)"}. ` +
+  "v1.1": (data) => `Shared-task version: ${countDatasets(data)} datasets, boards frozen ${data.frozen_date || "(unknown)"}. ` +
+    "Clustering is scored by the mean V-measure over 50 k-means seeds. Everything else is as in v1.",
+  v1: (data) => `Earlier version, kept as a frozen reference: ${countDatasets(data)} datasets, boards frozen ${data.frozen_date || "(unknown)"}. ` +
+    "Clustering is scored with one k-means seed. " +
     "The causal language models were rerun after a padding fix, so their scores differ from the paper.",
   paper: (data) => `Published scores of the STEB paper, kept as a frozen reference: ${countDatasets(data)} datasets, ` +
     `paper boards frozen ${data.frozen_date || "(unknown)"}.`,

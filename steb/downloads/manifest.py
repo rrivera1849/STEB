@@ -31,8 +31,9 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 
+from ..versions import CURRENT_VERSION, get_data_version
+
 MANIFESTS_DIR = Path(__file__).resolve().parent / "manifests"
-CURRENT_VERSION = "v1"
 HOSTED_REPO_ID = "steb-benchmark/steb-data"
 SOURCE_KINDS = ("url", "github", "hosted")
 
@@ -112,7 +113,8 @@ def load_manifest(
     Loads and checks the manifest of a version.
 
     Args:
-        version: The version, e.g. "v1".
+        version: The version, e.g. "v1.1". Versions that score the same data
+            share one manifest.
 
     Returns:
         The manifest.
@@ -120,7 +122,7 @@ def load_manifest(
     Raises:
         ValueError: If the version has no manifest, or the manifest is malformed.
     """
-    path = MANIFESTS_DIR / f"{version}.yaml"
+    path = _get_manifest_path(version)
     if not path.exists():
         known = ", ".join(sorted(p.stem for p in MANIFESTS_DIR.glob("*.yaml")))
         raise ValueError(f"No download manifest for version {version!r}. Known versions: {known}")
@@ -270,7 +272,7 @@ def hf_revision(
     if not revision:
         raise KeyError(
             f"The {version} download manifest does not pin the Hugging Face dataset {dataset_id!r}. "
-            f"Add it under 'huggingface' in {MANIFESTS_DIR / (version + '.yaml')}."
+            f"Add it under 'huggingface' in {_get_manifest_path(version)}."
         )
     return revision
 
@@ -313,9 +315,24 @@ def load_hf_revisions(
     Raises:
         ValueError: If the version has no manifest.
     """
-    path = MANIFESTS_DIR / f"{version}.yaml"
+    path = _get_manifest_path(version)
     if not path.exists():
         raise ValueError(f"No download manifest for version {version!r}.")
     with open(path) as f:
         raw = yaml.safe_load(f)
     return dict(raw.get("huggingface") or {})
+
+
+def _get_manifest_path(
+    version: str,
+) -> Path:
+    """
+    Returns the path of the manifest with the data pins of a version.
+
+    Args:
+        version: The benchmark version.
+
+    Returns:
+        The path. The file may not exist.
+    """
+    return MANIFESTS_DIR / f"{get_data_version(version)}.yaml"

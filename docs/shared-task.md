@@ -94,7 +94,7 @@ steb "<org/your-model>" --preset shared-task --revision <commit> \
 
 Pass the same loading options as in step 3, so that you run the model you checked.
 
-The `shared-task` preset runs every (dataset, task) pair that the `v1` boards score, once, at the episode configuration the boards expect, and nothing else.
+The `shared-task` preset runs every (dataset, task) pair that the `v1.1` boards score, once, at the episode configuration the boards expect, and nothing else.
 It is read from the board file, so it always matches the boards.
 The `benchmark` preset runs more: episode sizes 2 and 3, and datasets that are not scored.
 
@@ -112,6 +112,9 @@ steb "<org/your-model>" --preset shared-task --dataset eWAVE sms_spam --output-f
 
 At the end, the run reports how many planned runs have results at their episode configuration.
 Existing results are kept; use `--force-rerun` after changing the loading options.
+
+Clustering runs k-means with 50 fixed seeds on the same embeddings, and the `v1.1` boards score the mean V-measure.
+This needs STEB 1.1.0 or newer (`pip install -U steb`).
 
 ## 5. Score yourself
 
@@ -132,14 +135,14 @@ It writes the tidy scores to `scores.jsonl` (change with `--output`) and prints,
 
 Every run writes a `data.json` next to its `metrics.json`.
 It holds a fingerprint of the data the run evaluated: the number of classes and texts, and a SHA-256 of the texts and their labels.
-STEB ships the fingerprint that each scored run must have, in `steb/scoring/boards/v1_data.json`.
+STEB ships the fingerprint that each scored run must have, in `steb/scoring/boards/v1_data.json` (`v1.1` scores the data of `v1`).
 A run whose fingerprint differs evaluated other data, usually because a download is incomplete or the processed-data cache is stale, so it does not count.
 A run without `data.json`, e.g. one made before STEB wrote it, is still scored, but listed as unverified.
 The two `hate_speech` runs are always unverified, because the texts they evaluate depend on the order in which your file system lists a folder.
 
 | Option | Description |
 |---|---|
-| `--version` | Board version: `v1` (default, the shared task) or `paper` (the published benchmark) |
+| `--version` | Board version: `v1.1` (default, the shared task), `v1` (the same, but clustering is scored with one k-means seed) or `paper` (the published benchmark) |
 | `--model` | Model folder names (or Hub ids) to score. Default: every model in the folders |
 | `--output` | The tidy scores file to write (default `scores.jsonl`) |
 | `--json` | Print the report as JSON |
@@ -158,7 +161,7 @@ steb submit my_results --model "<org/your-model>" --revision <commit>
 
 `steb submit`:
 
-1. scores your results as `steb score` does, and stops if a run evaluated other data than the reference, or if a run of the `shared-task` preset is missing;
+1. scores your results as `steb score` does, and stops if a run evaluated other data than the reference, if a run of the `shared-task` preset is missing, or if a clustering run lacks the scores of the 50 k-means seeds;
 2. asks for your team or author name, whether you are submitting to the shared task and, if so, in which tracks;
 3. writes everything to one file, `<name>.submission.json`: these details, your Hugging Face user name, and the metrics and data fingerprint of every run;
 4. shows you what it will send and, once you confirm, opens a pull request with that file on [`steb-benchmark/steb-results`](https://huggingface.co/datasets/steb-benchmark/steb-results).
@@ -193,9 +196,14 @@ Run the same command again with `--batch-size 8`; finished runs are skipped.
 A model that passes `steb check` should get the same scores at any batch size.
 
 **My rerun of a leaderboard model gives slightly different probing scores.**
-The stored v1 results were made before every run started from the same seed, so their probing scores depend on which runs came before them.
-A fresh run can differ by up to 0.07 on one probing feature; for LUAR-MUD the operational score is 49.27 against 49.31 on the board.
+The stored results other than clustering were made before every run started from the same seed, so their probing scores depend on which runs came before them.
+A fresh run can differ by up to 0.07 on one probing feature; for LUAR-MUD the v1 operational score was 49.27 against 49.31 on the v1 board.
 Other tasks are not affected.
+
+**`steb score` says that clustering runs have no valid `v_measure_per_seed`.**
+They were made before STEB 1.1.0, which only stored the score of one k-means seed, so `v1.1` cannot score them.
+Run them again with the command that it prints, adding the `--output-folder`, `--revision` and loading options that you used before.
+Without `--force-rerun`, finished runs are skipped. The command also repeats the other tasks of these datasets.
 
 **`steb score` lists runs "at another episode configuration".**
 They were run with other settings than the boards expect, e.g. with the `benchmark` preset on a dataset whose download is incomplete, or with `-e`/`--n-episodes-per-class`.
