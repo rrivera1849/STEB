@@ -11,7 +11,13 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 import torch
 from huggingface_hub import hf_hub_download, try_to_load_from_cache
-from huggingface_hub.utils import EntryNotFoundError, HFValidationError, LocalEntryNotFoundError
+from huggingface_hub.utils import (
+    EntryNotFoundError,
+    HFValidationError,
+    LocalEntryNotFoundError,
+    RepositoryNotFoundError,
+    RevisionNotFoundError,
+)
 from transformers.models.auto.configuration_auto import CONFIG_MAPPING
 
 HF_CONFIG_FILENAME = "config.json"
@@ -98,9 +104,12 @@ def precision_kwargs(
     Builds the argument that makes a model load in float32.
 
     float32 is the default of transformers 4, but version 5 uses the precision
-    of the checkpoint, which changes the embeddings. Models that run code from
-    their repository keep the default, because some of them, such as
-    jina-embeddings-v3, choose their own precision unless one is passed.
+    of the checkpoint, which changes the embeddings. Two kinds of models keep
+    the default of the installed version:
+
+    - Models whose config names their own AutoModel code. Some of them, such as
+      jina-embeddings-v3, choose a precision unless one is passed.
+    - Quantized checkpoints, whose precision depends on the quantization.
 
     Args:
         model_name_or_path: The name or path of the model.
@@ -109,8 +118,12 @@ def precision_kwargs(
     Returns:
         Keyword arguments for the ``from_pretrained`` call of a model.
     """
-    config = read_repo_json(model_name_or_path, HF_CONFIG_FILENAME, revision) or {}
-    if "AutoModel" in (config.get("auto_map") or {}):
+    try:
+        config = read_repo_json(model_name_or_path, HF_CONFIG_FILENAME, revision) or {}
+    except (HFValidationError, RepositoryNotFoundError, RevisionNotFoundError):
+        # Loading the model fails too, with a message that says what to do.
+        return {}
+    if "AutoModel" in (config.get("auto_map") or {}) or config.get("quantization_config"):
         return {}
     # Version 5 also accepts this name, and it is the only one of version 4.55.
     return {"torch_dtype": torch.float32}

@@ -175,6 +175,21 @@ class TestEmbedding:
         st_model.embed_multiple([["  a text \n"], ["another"]], batch_size=2)
         assert received == expected
 
+    def test_strip_flag_matches_the_installed_library(self, st_model, monkeypatch):
+        """STRIP_TEXTS must be set exactly if the library passes outer whitespace to the tokenizer."""
+        received = []
+        tokenizer_class = type(st_model.tokenizer)
+        tokenize = tokenizer_class.__call__
+
+        def record(self, *args, **kwargs):
+            received.append(str((args, kwargs)))
+            return tokenize(self, *args, **kwargs)
+
+        monkeypatch.setattr(tokenizer_class, "__call__", record)
+        st_model.model.encode(["  a text  "])
+        assert "a text" in received[0]
+        assert sentence_transformer_model.STRIP_TEXTS == ("  a text  " in received[0])
+
     def test_long_text_chunking(self, st_model):
         """Texts beyond the token cap are chunked and pooled, not dropped."""
         long_text = "This is a sentence about writing style. " * 500

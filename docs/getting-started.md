@@ -38,7 +38,7 @@ To use Transformers 4.55.4 instead:
 pip install steb "transformers==4.55.4"
 ```
 
-- **Precision**: models load in float32 with both versions. The exceptions are models whose own code picks a precision, and the `sentence_transformer` model type, which uses bfloat16 on GPUs that support it.
+- **Precision**: models load in float32 with both versions, with three exceptions. Models whose config names their own `AutoModel` code and quantized models get the precision that your Transformers version or their code picks, so a bfloat16 checkpoint with its own code can load in float32 with Transformers 4 and in bfloat16 with 5. The `sentence_transformer` model type uses bfloat16 on GPUs that support it.
 - **`gte-base-en-v1.5` and `gte-large-en-v1.5`**: without `--revision`, STEB loads a commit that your Transformers version supports. The commits from before the authors' move to the built-in model type (`a829fd0e` and `104333d6`) only work with Transformers 4, and the later ones only with 5.18 or newer. The weights are the same.
 
 ## Downloading Datasets
