@@ -86,6 +86,9 @@ class LISAModel(STEBModel):
             model_name_or_path,
             num_labels=LISA_NUM_LABELS,
             problem_type="regression",
+            # transformers 4 has no other attention for T5. Version 5 would pick sdpa, whose
+            # rounding differs enough to change the order of near-identical similarities.
+            attn_implementation="eager",
             **precision_kwargs(model_name_or_path, None),
         )
         self.model.to(self.device)

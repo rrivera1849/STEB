@@ -4,16 +4,19 @@ import pickle
 import shutil
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import torch
 from huggingface_hub import snapshot_download
-from transformers import AutoModel
+from transformers import AutoModel, T5Config
 
 import steb.cli.run as cli
 from steb.core import evaluate, get_model
+from steb.models import lisa_model
 from steb.models.hf_model import HFModel
+from steb.models.lisa_helpers.enc_t5_modeling import EncT5ForSequenceClassification
 from steb.models.loading import (
     RemoteCodeError,
     apply_remote_code_approval,
@@ -161,6 +164,24 @@ class TestPrecision:
         assert precision_kwargs(str(tiny_checkpoint), None) == {"torch_dtype": torch.float32}
         _edit_json(tiny_checkpoint / "config.json", auto_map={"AutoModel": "custom_code.CustomModel"})
         assert precision_kwargs(str(tiny_checkpoint), None) == {}
+
+
+class TestAttention:
+    """Verify the attention implementation where it changes scores."""
+
+    def test_lisa_uses_eager_attention(self, tmp_path, monkeypatch):
+        """transformers 5 would pick sdpa, version 4 has only eager for T5."""
+        config = T5Config(vocab_size=32, d_model=8, d_kv=4, d_ff=8, num_layers=1, num_heads=2, num_labels=4)
+        config.save_pretrained(tmp_path)
+        torch.save(EncT5ForSequenceClassification(config).state_dict(), tmp_path / "pytorch_model.bin")
+        torch.save({"state_dict": {"embedder": torch.ones(4)}}, tmp_path / lisa_model.LISA_EMBEDDER_FILENAME)
+        monkeypatch.setattr(lisa_model, "LISA_NUM_LABELS", 4)
+        monkeypatch.setattr(lisa_model, "AutoTokenizer", SimpleNamespace(from_pretrained=lambda *_, **__: None))
+
+        model = get_model(str(tmp_path))
+
+        assert model.model_type == "lisa"
+        assert model.model.encoder.config._attn_implementation == "eager"
 
 
 class TestRemoteCodeOff:
