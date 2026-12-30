@@ -87,7 +87,7 @@ Useful options:
 
 | Option | Description |
 |---|---|
-| `--dataset eWAVE` | Also run one small dataset |
+| `--dataset eWAVE --progress-bar` | Also run one small dataset. This can take an hour on a CPU; a larger `--batch-size`, such as 64, can shorten it |
 | `--debug` | Print every embedding difference |
 | `--tolerance 1e-2` | Relative difference allowed (default 1e-3, 5e-2 in float16 or bfloat16) |
 
