@@ -195,7 +195,7 @@ Do not put anything private in these fields: the pull request is public, and so 
 
 | Option | Description |
 |---|---|
-| `--revision` | The commit you evaluated. Default: the model's current commit, which is printed |
+| `--revision` | The commit you evaluated. Default: the commit that STEB loads now without `--revision`, which is printed |
 | `--name` | The name on the leaderboard. Default: the model's name |
 | `--team` | Your team or author name, instead of being asked |
 | `--track` | Submit to these tracks of the shared task, instead of being asked: one or more of `general`, `applications` and `linguistic` |

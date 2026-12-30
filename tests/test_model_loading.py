@@ -251,6 +251,13 @@ class TestDefaultRevision:
         assert resolve_default_revision(self.GTE, "main") == "main"
         assert resolve_default_revision("roberta-base", None) is None
 
+    def test_local_folder_with_the_same_name_is_kept(self, tmp_path, monkeypatch):
+        """No commit belongs to a local checkpoint, and none may be reported."""
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {})
+        monkeypatch.chdir(tmp_path)
+        Path(self.GTE).mkdir(parents=True)
+        assert resolve_default_revision(self.GTE, None) is None
+
     def test_the_commit_reaches_the_loader_and_the_record(self, monkeypatch, capsys):
         """Detection and loading use the same commit."""
         seen = []

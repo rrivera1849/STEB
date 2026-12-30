@@ -142,10 +142,13 @@ def resolve_default_revision(
 
     Returns:
         The requested revision if there is one, else a commit that the installed
-        transformers version can load, or None for the main branch.
+        transformers version can load, or None for the main branch and for
+        local checkpoints.
     """
-    if revision is not None or model_name_or_path not in COMMITS_BEFORE_NEW_TYPE:
+    if revision is not None or os.path.isdir(model_name_or_path):
         return revision
+    if model_name_or_path not in COMMITS_BEFORE_NEW_TYPE:
+        return None
     new_type, commit = COMMITS_BEFORE_NEW_TYPE[model_name_or_path]
     return None if new_type in CONFIG_MAPPING else commit
 
