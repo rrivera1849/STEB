@@ -4,13 +4,15 @@
 
 The fastest way to add a dataset:
 
+Scaffold the directory and config:
+
 ```bash
-# Scaffold the directory and config
 steb new-dataset my_dataset --type huggingface
+```
 
-# Edit the generated config.json (set path, split, tasks, etc.)
+Edit the generated `config.json` (set path, split, tasks, etc.), then validate it:
 
-# Validate your config
+```bash
 steb validate
 ```
 

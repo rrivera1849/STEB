@@ -204,9 +204,13 @@ def git(
 
     Raises:
         DownloadError: If check is set and git fails.
+        PermanentDownloadError: If git is not installed.
     """
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    completed = subprocess.run(["git", *args], cwd=folder, env=env, capture_output=True, text=True)
+    try:
+        completed = subprocess.run(["git", *args], cwd=folder, env=env, capture_output=True, text=True)
+    except FileNotFoundError as error:
+        raise PermanentDownloadError("git is not installed. Install it, then run `steb download` again.") from error
     if check and completed.returncode != 0:
         raise DownloadError(f"git {' '.join(args)} failed: {completed.stderr.strip()}")
     return completed

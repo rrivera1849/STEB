@@ -13,10 +13,12 @@ STEB is a framework for evaluating style text embeddings across a variety of tas
 ## Quick Start
 
 ```bash
-# Install
 pip install steb
+```
 
-# Run the standard STEB benchmark (the configuration reported in the paper)
+Run the standard STEB benchmark (the configuration reported in the paper):
+
+```bash
 steb "rrivera1849/LUAR-MUD"
 ```
 

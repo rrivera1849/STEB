@@ -305,6 +305,12 @@ def test_unknown_commit_is_a_permanent_failure(tmp_path, github):
         sources.fetch_github("owner/repo", "0" * 40, tmp_path / "out")
 
 
+def test_missing_git_is_a_permanent_failure_that_says_so(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(PermanentDownloadError, match="git is not installed"):
+        sources.fetch_github("owner/repo", "0" * 40, tmp_path / "out")
+
+
 #### Hosted sources
 
 

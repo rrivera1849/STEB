@@ -32,6 +32,7 @@ from .scoring import (
     score_models,
 )
 from .scoring.collect import RECORD_FIELDS, find_metrics_error
+from .versions import CURRENT_VERSION
 
 SUBMISSION_FORMAT = 1
 SUBMISSIONS_REPO_ID = "steb-benchmark/steb-results"
@@ -139,6 +140,10 @@ def check_submission(
         check.errors.append(
             f"{len(missing)} run(s) of the shared-task preset are missing: {shorten(missing)}. "
             "Run `--preset shared-task` again to add them, or `steb score` for the full list."
+        )
+    if submission["tracks"] and submission["version"] != CURRENT_VERSION:
+        check.warnings.append(
+            f"It enters the shared task with the {submission['version']} boards, but the shared task uses {CURRENT_VERSION}."
         )
     unverified = sorted({f"{e.dataset} {e.task}" for r in check.results.values() for e in r.unverified})
     if unverified:
@@ -375,9 +380,9 @@ def resolve_model(
     hf_id: str,
     revision: str,
     api: HfApi,
-) -> Tuple[str, bool]:
+) -> Tuple[str, Optional[str]]:
     """
-    Resolves a model's revision to the commit it points to now.
+    Resolves a model's revision to the commit it points to now, and who can read the model.
 
     Args:
         hf_id: The model's Hub id.
@@ -385,10 +390,13 @@ def resolve_model(
         api: The Hugging Face client.
 
     Returns:
-        The full commit hash, and whether the model is private.
+        The full commit hash, and ``"private"`` or ``"gated"`` if not everyone
+        can download the model, else None.
     """
     info = api.model_info(hf_id, revision=revision)
-    return info.sha, bool(info.private)
+    if info.private:
+        return info.sha, "private"
+    return info.sha, "gated" if info.gated else None
 
 
 def get_steb_version() -> str:

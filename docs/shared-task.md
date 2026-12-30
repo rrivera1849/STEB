@@ -15,7 +15,7 @@ You can enter one or more tracks with the same model.
 
 - **Every submission must complete the `shared-task` preset**, whichever tracks it enters. `steb submit` refuses incomplete results.
 - There are no limits on compute or training data.
-- The organizers also evaluate the submitted models on private datasets, so they need access to your model. It can be public, or in a private Hugging Face organization that they can read. `steb submit` accepts private models.
+- The organizers also evaluate the submitted models on private datasets, so they need access to your model. It can be public, or a private model in a Hugging Face organization that they can read (see [Private models](#private-models)).
 - The revision you submit is the one that is evaluated.
 
 | Date | |
@@ -34,13 +34,15 @@ Deadlines are 23:59 AoE (UTC-12). The [workshop site](https://stylematters.info/
 
 ## 1. Install
 
-STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `python3.12` below if your default is older.
+STEB needs Python 3.11, 3.12 or 3.13. Python 3.14 does not work yet. Check with `python3 --version`, and use e.g. `python3.12` below if your default is another version.
 
 ```bash
-python3 -m venv steb-env  # Python 3.11 or newer
+python3 -m venv steb-env
 source steb-env/bin/activate
 pip install steb
 ```
+
+The shared task needs STEB 1.1.0 or newer. If you installed STEB before, update it with `pip install -U steb`: version 1.0.0 submits to the earlier `v1` boards without a warning.
 
 You do not need to clone the repository. The commands below work from any folder.
 
@@ -50,13 +52,15 @@ You do not need to clone the repository. The commands below work from any folder
 steb download
 ```
 
-It needs about 6 GB and 30 to 45 minutes. See [Getting Started](getting-started.md#downloading-datasets) for how failed downloads are retried.
+It needs [`git`](https://git-scm.com/downloads), about 6 GB and 30 to 45 minutes. You do not need a Hugging Face account for this step. See [Getting Started](getting-started.md#downloading-datasets) for how failed downloads are retried.
 Hugging Face datasets are downloaded on first use, at pinned revisions.
 
 ## 3. Check your model
 
+If your model is private or gated, first log in with `hf auth login` (see [step 6](#6-submit)).
+
 ```bash
-steb check "<org/your-model>" --revision <commit>
+steb check "<org/your-model>" --revision "<commit>"
 ```
 
 `steb check` loads the model exactly as the shared task will, embeds a few texts, and prints a `PASS` or `FAIL` line per check.
@@ -79,16 +83,16 @@ If this is not what you intended, change `--model-type` (see [Model Loading](usa
 
 Useful options:
 
-```bash
-steb check "<org/your-model>" --dataset eWAVE      # also run one small dataset
-steb check "<org/your-model>" --debug              # print every embedding difference
-steb check "<org/your-model>" --tolerance 1e-2     # relative difference allowed (default 1e-3, 5e-2 in float16 or bfloat16)
-```
+| Option | Description |
+|---|---|
+| `--dataset eWAVE` | Also run one small dataset |
+| `--debug` | Print every embedding difference |
+| `--tolerance 1e-2` | Relative difference allowed (default 1e-3, 5e-2 in float16 or bfloat16) |
 
 ## 4. Run the shared task
 
 ```bash
-steb "<org/your-model>" --preset shared-task --revision <commit> \
+steb "<org/your-model>" --preset shared-task --revision "<commit>" \
     --output-folder my_results --progress-bar
 ```
 
@@ -100,13 +104,15 @@ The `benchmark` preset runs more: episode sizes 2 and 3, and datasets that are n
 
 Do not use `--truncate` or `--max-tokens` here: those runs are written to `tokens_<N>` subfolders, which are not scored.
 
-To try the preset first on a few datasets:
+To try the preset first on one dataset per task, with every planned run printed (20 to 30 minutes for a small model on a laptop):
 
 ```bash
-# One dataset per task, with every planned run printed
 steb "<org/your-model>" --preset shared-task --debug --output-folder my_results
+```
 
-# Only some datasets, with the preset's settings
+To run only some datasets, with the preset's settings:
+
+```bash
 steb "<org/your-model>" --preset shared-task --dataset eWAVE sms_spam --output-folder my_results
 ```
 
@@ -152,11 +158,26 @@ The model folder name is the last part of the model id, e.g. `LUAR-MUD` for `rri
 
 ## 6. Submit
 
-You submit your results from the command line. You need a [Hugging Face](https://huggingface.co) account, and a token with write access:
+You submit your results from the command line. You need a [Hugging Face](https://huggingface.co) account, but you do not have to join any organization.
+
+Create a token of type **Write** in your [token settings](https://huggingface.co/settings/tokens), and paste it when `hf auth login` asks for it.
+A token of type Read cannot open the pull request.
+You can answer no to `Add token as git credential?`.
 
 ```bash
 hf auth login
-steb submit my_results --model "<org/your-model>" --revision <commit>
+```
+
+First check your results without sending anything. This does not check that your token may open a pull request:
+
+```bash
+steb submit my_results --model "<org/your-model>" --revision "<commit>" --dry-run
+```
+
+Then submit:
+
+```bash
+steb submit my_results --model "<org/your-model>" --revision "<commit>"
 ```
 
 `steb submit`:
@@ -168,7 +189,7 @@ steb submit my_results --model "<org/your-model>" --revision <commit>
 
 The organizers review the pull request and reply there, so keep its notifications on.
 After they merge it and update the page, your model is on the leaderboard.
-Do not put anything private in these fields: the pull request is as visible as the repository.
+Do not put anything private in these fields: the pull request is public, and so is the id of your model, even if the model is private.
 
 | Option | Description |
 |---|---|
@@ -181,10 +202,34 @@ Do not put anything private in these fields: the pull request is as visible as t
 | `--dry-run` | Check and write the file, but send nothing |
 | `--check <file>` | Check an existing submission file, as the organizers do |
 
-To correct a submission, run the command again with the same name.
+To correct a submission, run the command again with the same name. This opens a new pull request, so close the earlier one.
 The two `hate_speech` runs are always listed as unverified, which is fine.
 
+### Private models
+
+`steb submit` accepts private models, but it cannot check that the organizers can read them.
+
+- A private model under your personal account can only be read by you. Move it to an organization, or make it public. To move it, you must be a member of the organization with at least the `contributor` role.
+- In an organization, a private model can be read by the organization's members. Invite the organizers with the `read` role. That role lets them read the other repositories of the organization too, so you may prefer an organization with only this model.
+
+Write to the contact above to ask which accounts to invite.
+STEB 1.1.0 asks you to give the organizers access also when the model is in your personal account, where that is not possible.
+
 ## FAQ
+
+**`pip install steb` fails with `No matching distribution found`.**
+Your Python version is probably not supported. Create the environment again with Python 3.11, 3.12 or 3.13.
+
+**`steb submit` says `Log in to Hugging Face first`, but I am logged in.**
+If the `HF_TOKEN` environment variable is set, it is used instead of your login. STEB 1.1.0 shows this message when that token is not valid.
+Remove it with `unset HF_TOKEN`, or set it to a token of type Write.
+If it is not set, your stored token may have expired: run `hf auth login` again.
+
+**`steb submit` says `Hugging Face request failed, try again` with `Revision Not Found`.**
+The model has no such revision. Give a commit that is on Hugging Face with `--revision`.
+
+**`steb download` says `No such file or directory: 'git'`.**
+Install [`git`](https://git-scm.com/downloads), then run the command again.
 
 **My model fails `batch_size` or `batch_content`.**
 Its embedding of a text depends on the rest of the batch, usually because of padding: for example, last-token pooling that assumes right padding on a left-padded tokenizer.

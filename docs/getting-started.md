@@ -2,10 +2,10 @@
 
 ## Installation
 
-STEB needs Python 3.11 or newer. Check with `python3 --version`, and use e.g. `python3.12` below if your default is older.
+STEB needs Python 3.11, 3.12 or 3.13. Python 3.14 does not work yet. Check with `python3 --version`, and use e.g. `python3.12` below if your default is another version.
 
 ```bash
-python3 -m venv steb-env  # Python 3.11 or newer
+python3 -m venv steb-env
 source steb-env/bin/activate
 pip install steb
 ```
