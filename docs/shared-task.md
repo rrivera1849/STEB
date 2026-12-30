@@ -169,7 +169,7 @@ You can answer no to `Add token as git credential?`.
 hf auth login
 ```
 
-First check everything without sending it:
+First check your results without sending anything. This does not check that your token may open a pull request:
 
 ```bash
 steb submit my_results --model "<org/your-model>" --revision "<commit>" --dry-run
@@ -214,12 +214,24 @@ The two `hate_speech` runs are always listed as unverified, which is fine.
 - In an organization, a private model can be read by the organization's members. Invite the organizers with the `read` role. That role lets them read the other repositories of the organization too, so you may prefer an organization with only this model.
 
 Write to the contact above to ask which accounts to invite.
+STEB 1.1.0 asks you to give the organizers access also when the model is in your personal account, where that is not possible.
 
 ## FAQ
 
 **`pip install steb` fails with `No matching distribution found`.**
 Your Python version is probably not supported. Create the environment again with Python 3.11, 3.12 or 3.13.
 If the message names `torch`, you may have an Intel Mac, which STEB does not support. Use another computer, e.g. a Linux server.
+
+**`steb submit` says `Log in to Hugging Face first`, but I am logged in.**
+If the `HF_TOKEN` environment variable is set, it is used instead of your login. STEB 1.1.0 shows this message when that token is not valid.
+Remove it with `unset HF_TOKEN`, or set it to a token of type Write.
+If it is not set, your stored token may have expired: run `hf auth login` again.
+
+**`steb submit` says `Hugging Face request failed, try again` with `Revision Not Found`.**
+The model has no such revision. Give a commit that is on Hugging Face with `--revision`.
+
+**`steb download` says `No such file or directory: 'git'`.**
+Install [`git`](https://git-scm.com/downloads), then run the command again.
 
 **My model fails `batch_size` or `batch_content`.**
 Its embedding of a text depends on the rest of the batch, usually because of padding: for example, last-token pooling that assumes right padding on a left-padded tokenizer.
