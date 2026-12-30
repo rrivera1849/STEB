@@ -52,7 +52,9 @@ regex>=2025.7.34
 requests==2.32.5
 rich==14.1.0
 safetensors>=0.6.2,<1
-sentence-transformers>=4.1,<7
+# 4.x is for transformers 4 and 6.x for 5. 5.x accepts both, but cannot load adapter-only
+# repositories with transformers 4.
+sentence-transformers>=4.1,<7,!=5.*
 sentencepiece==0.2.1
 peft>=0.10.0
 scikit-learn==1.7.1

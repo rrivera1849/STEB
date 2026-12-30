@@ -35,7 +35,7 @@ pip install -U steb transformers
 To use Transformers 4.55.4 instead:
 
 ```bash
-pip install steb "transformers==4.55.4" "sentence-transformers<5"
+pip install steb "transformers==4.55.4"
 ```
 
 - **Precision**: models load in float32 with both versions. The exceptions are models whose own code picks a precision, and the `sentence_transformer` model type, which uses bfloat16 on GPUs that support it.
