@@ -44,6 +44,8 @@ pip install steb
 
 The shared task needs STEB 1.1.0 or newer. If you installed STEB before, update it with `pip install -U steb`: version 1.0.0 submits to the earlier `v1` boards without a warning.
 
+A new install gets Transformers 5, which some recent models need. If your environment still has Transformers 4, see [Transformers versions](getting-started.md#transformers-versions).
+
 You do not need to clone the repository. The commands below work from any folder.
 
 ## 2. Download the data
