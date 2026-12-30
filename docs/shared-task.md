@@ -35,7 +35,6 @@ Deadlines are 23:59 AoE (UTC-12). The [workshop site](https://stylematters.info/
 ## 1. Install
 
 STEB needs Python 3.11, 3.12 or 3.13. Python 3.14 does not work yet. Check with `python3 --version`, and use e.g. `python3.12` below if your default is another version.
-On a Mac it needs Apple silicon, because PyTorch no longer supports Intel Macs.
 
 ```bash
 python3 -m venv steb-env
@@ -220,7 +219,6 @@ STEB 1.1.0 asks you to give the organizers access also when the model is in your
 
 **`pip install steb` fails with `No matching distribution found`.**
 Your Python version is probably not supported. Create the environment again with Python 3.11, 3.12 or 3.13.
-If the message names `torch`, you may have an Intel Mac, which STEB does not support. Use another computer, e.g. a Linux server.
 
 **`steb submit` says `Log in to Hugging Face first`, but I am logged in.**
 If the `HF_TOKEN` environment variable is set, it is used instead of your login. STEB 1.1.0 shows this message when that token is not valid.

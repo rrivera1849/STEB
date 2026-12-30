@@ -3,7 +3,6 @@
 ## Installation
 
 STEB needs Python 3.11, 3.12 or 3.13. Python 3.14 does not work yet. Check with `python3 --version`, and use e.g. `python3.12` below if your default is another version.
-On a Mac it needs Apple silicon, because PyTorch no longer supports Intel Macs.
 
 ```bash
 python3 -m venv steb-env
