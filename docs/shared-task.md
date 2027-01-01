@@ -44,6 +44,8 @@ pip install steb
 
 The shared task needs STEB 1.1.0 or newer. If you installed STEB before, update it with `pip install -U steb`: version 1.0.0 submits to the earlier `v1` boards without a warning.
 
+A new install gets Transformers 5, which some recent models need. If your environment still has Transformers 4, see [Transformers versions](getting-started.md#transformers-versions).
+
 You do not need to clone the repository. The commands below work from any folder.
 
 ## 2. Download the data
@@ -85,7 +87,7 @@ Useful options:
 
 | Option | Description |
 |---|---|
-| `--dataset eWAVE` | Also run one small dataset |
+| `--dataset eWAVE --progress-bar` | Also run one small dataset. This can take an hour on a CPU; a larger `--batch-size`, such as 64, can shorten it |
 | `--debug` | Print every embedding difference |
 | `--tolerance 1e-2` | Relative difference allowed (default 1e-3, 5e-2 in float16 or bfloat16) |
 
@@ -193,7 +195,7 @@ Do not put anything private in these fields: the pull request is public, and so 
 
 | Option | Description |
 |---|---|
-| `--revision` | The commit you evaluated. Default: the model's current commit, which is printed |
+| `--revision` | The commit you evaluated. Default: the commit that STEB loads now without `--revision`, which is printed |
 | `--name` | The name on the leaderboard. Default: the model's name |
 | `--team` | Your team or author name, instead of being asked |
 | `--track` | Submit to these tracks of the shared task, instead of being asked: one or more of `general`, `applications` and `linguistic` |

@@ -15,6 +15,7 @@ from huggingface_hub.errors import (
 import scripts.build_leaderboard_data as leaderboard
 import steb.cli.run as cli
 import steb.cli.submit as submit_cli
+from steb.models import loading
 from steb.scoring import get_board_path, get_data_reference_path, load_boards
 from steb.submission import (
     SUBMISSIONS_REPO_ID,
@@ -238,6 +239,31 @@ def test_dry_run_name_and_declined_confirmation_send_nothing(run_submit, tmp_pat
     monkeypatch.setattr("builtins.input", lambda prompt: "")
     assert run_submit(*ARGUMENTS) == 1
     assert FakeApi.commits == []
+
+
+def test_default_revision_is_the_commit_that_was_loaded(run_submit, monkeypatch, capsys):
+    """Some models load from an earlier commit than main with older transformers versions."""
+    requested = []
+
+    def model_info(self, hf_id, revision):
+        requested.append(revision)
+        return SimpleNamespace(sha=COMMIT, private=False, gated=False)
+
+    monkeypatch.setattr(FakeApi, "model_info", model_info)
+    monkeypatch.setattr(loading, "COMMITS_BEFORE_NEW_TYPE", {"org/my-model": ("new_type", "b" * 40)})
+    assert run_submit(*ARGUMENTS, "--dry-run") == 0
+    assert run_submit(*ARGUMENTS, "--dry-run", "--revision", COMMIT) == 0
+    assert requested == ["b" * 40, COMMIT]
+
+
+def test_refused_connection_has_a_clean_message(run_submit, monkeypatch, capsys):
+    """Each huggingface_hub generation raises the errors of another HTTP client."""
+    from huggingface_hub import HfApi
+
+    offline = HfApi(endpoint="http://127.0.0.1:9")
+    monkeypatch.setattr(submit_cli.HfApi, "whoami", lambda self: offline.model_info("org/my-model"))
+    assert run_submit(*ARGUMENTS, "--yes") == 1
+    assert "Hugging Face request failed, try again" in capsys.readouterr().err
 
 
 def test_missing_details_are_asked_for_on_a_terminal_only(run_submit, monkeypatch, capsys):

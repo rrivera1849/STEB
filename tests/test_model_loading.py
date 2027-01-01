@@ -4,20 +4,32 @@ import pickle
 import shutil
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+import requests
+import torch
 from huggingface_hub import snapshot_download
+from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError, RevisionNotFoundError
+from transformers import AutoModel, T5Config
 
 import steb.cli.run as cli
+import steb.core as core
 from steb.core import evaluate, get_model
+from steb.models import lisa_model, loading
 from steb.models.hf_model import HFModel
+from steb.models.lisa_helpers.enc_t5_modeling import EncT5ForSequenceClassification
 from steb.models.loading import (
     RemoteCodeError,
     apply_remote_code_approval,
     describe_sentence_transformer_config,
     load_approved_remote_code,
+    precision_kwargs,
+    resolve_default_revision,
 )
+from steb.models.luar_model import LUARModel
+from steb.models.neurobiber_model import NeurobiberModel
 from steb.models.sentence_transformer_model import SentenceTransformerModel
 
 # Tiny checkpoint from the sentence-transformers test suite (~18MB).
@@ -82,6 +94,20 @@ def code_marker(tiny_checkpoint, tmp_path) -> Path:
     return marker
 
 
+@pytest.fixture
+def lisa_checkpoint(tmp_path, monkeypatch) -> Path:
+    """A tiny LISA checkpoint in bfloat16."""
+    config = T5Config(vocab_size=32, d_model=8, d_kv=4, d_ff=8, num_layers=1, num_heads=2, num_labels=4)
+    network = EncT5ForSequenceClassification(config).to(torch.bfloat16)
+    config.torch_dtype = "bfloat16"
+    config.save_pretrained(tmp_path)
+    torch.save(network.state_dict(), tmp_path / "pytorch_model.bin")
+    torch.save({"state_dict": {"embedder": torch.ones(4)}}, tmp_path / lisa_model.LISA_EMBEDDER_FILENAME)
+    monkeypatch.setattr(lisa_model, "LISA_NUM_LABELS", 4)
+    monkeypatch.setattr(lisa_model, "AutoTokenizer", SimpleNamespace(from_pretrained=lambda *_, **__: None))
+    return tmp_path
+
+
 class TestModelType:
     """Verify the explicit model types and the warning of the automatic one."""
 
@@ -137,6 +163,113 @@ class TestModelType:
         _edit_json(tmp_path / "1_Pooling" / "config.json", **config)
 
         assert describe_sentence_transformer_config(str(tmp_path)) == (expected, [])
+
+
+class TestPrecision:
+    """Verify the precision that models are loaded in."""
+
+    @pytest.mark.parametrize("model_type", ["hf", "causal"])
+    def test_half_precision_checkpoint_loads_in_float32(self, tiny_checkpoint, model_type):
+        """The installed transformers version must not decide the precision."""
+        half = AutoModel.from_pretrained(tiny_checkpoint, torch_dtype=torch.bfloat16)
+        half.save_pretrained(tiny_checkpoint)
+        assert "bfloat16" in (tiny_checkpoint / "config.json").read_text()
+
+        model = get_model(str(tiny_checkpoint), model_type=model_type)
+
+        assert model.get_load_info()["dtype"] == "torch.float32"
+
+    @pytest.mark.parametrize("model_cls", [LUARModel, NeurobiberModel, SentenceTransformerModel])
+    def test_other_loaders_use_float32(self, tiny_checkpoint, monkeypatch, model_cls):
+        """On the CPU, because sentence_transformer uses bfloat16 on GPUs."""
+        monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+        AutoModel.from_pretrained(tiny_checkpoint, torch_dtype=torch.bfloat16).save_pretrained(tiny_checkpoint)
+
+        model = model_cls(str(tiny_checkpoint))
+
+        assert model.get_load_info()["dtype"] == "torch.float32"
+
+    def test_lisa_uses_float32(self, lisa_checkpoint):
+        """The checkpoint of this fixture is in bfloat16."""
+        assert get_model(str(lisa_checkpoint)).get_load_info()["dtype"] == "torch.float32"
+
+    @pytest.mark.parametrize("entries", [
+        {"auto_map": {"AutoModel": "custom_code.CustomModel"}},
+        {"quantization_config": {"quant_method": "bitsandbytes", "load_in_4bit": True}},
+    ])
+    def test_own_code_and_quantized_checkpoints_keep_the_default(self, tiny_checkpoint, entries):
+        """jina-embeddings-v3 chooses its precision, and quantization needs a certain one."""
+        assert precision_kwargs(str(tiny_checkpoint), None) == {"torch_dtype": torch.float32}
+        _edit_json(tiny_checkpoint / "config.json", **entries)
+        assert precision_kwargs(str(tiny_checkpoint), None) == {}
+
+    @pytest.mark.parametrize("error_type", [RepositoryNotFoundError, GatedRepoError, RevisionNotFoundError])
+    def test_missing_models_are_left_to_the_loader(self, monkeypatch, error_type):
+        """Reading the config first must not replace the explanation of transformers."""
+        def refuse(*args, **kwargs):
+            response = requests.Response()
+            response.status_code = 404
+            raise error_type("raw error", response=response)
+
+        monkeypatch.setattr(loading, "hf_hub_download", refuse)
+        assert precision_kwargs("org/model", None) == {}
+
+    @pytest.mark.parametrize("model_type", ["auto", "hf", "causal"])
+    @pytest.mark.parametrize("name, revision, message", [
+        ("nonexistent-org/nonexistent-model-xyz", None, "is not a valid model identifier"),
+        (TINY_MODEL, "no-such-revision", "is not a valid git identifier"),
+    ])
+    def test_missing_models_are_explained(self, name, revision, message, model_type):
+        with pytest.raises(OSError, match=message):
+            get_model(name, model_type=model_type, revision=revision)
+
+
+class TestAttention:
+    """Verify the attention implementation where it changes scores."""
+
+    def test_lisa_uses_eager_attention(self, lisa_checkpoint):
+        """transformers 5 would pick sdpa, version 4 has only eager for T5."""
+        model = get_model(str(lisa_checkpoint))
+
+        assert model.model_type == "lisa"
+        assert model.model.encoder.config._attn_implementation == "eager"
+
+
+class TestDefaultRevision:
+    """Verify the commit that is loaded if the main branch needs a newer transformers version."""
+
+    GTE = "Alibaba-NLP/gte-base-en-v1.5"
+
+    def test_older_commit_only_without_the_new_type(self, monkeypatch):
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {"bert": None})
+        assert resolve_default_revision(self.GTE, None) == loading.COMMITS_BEFORE_NEW_TYPE[self.GTE][1]
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {"gte": None})
+        assert resolve_default_revision(self.GTE, None) is None
+
+    def test_requested_revision_and_other_models_are_kept(self, monkeypatch):
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {})
+        assert resolve_default_revision(self.GTE, "main") == "main"
+        assert resolve_default_revision("roberta-base", None) is None
+
+    def test_local_folder_with_the_same_name_is_kept(self, tmp_path, monkeypatch):
+        """No commit belongs to a local checkpoint, and none may be reported."""
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {})
+        monkeypatch.chdir(tmp_path)
+        Path(self.GTE).mkdir(parents=True)
+        assert resolve_default_revision(self.GTE, None) is None
+
+    def test_the_commit_reaches_the_loader_and_the_record(self, monkeypatch, capsys):
+        """Detection and loading use the same commit."""
+        seen = []
+        monkeypatch.setattr(loading, "CONFIG_MAPPING", {})
+        monkeypatch.setattr(core, "_detect_model_type", lambda _, __, revision: seen.append(revision) or "hf")
+        monkeypatch.setattr(core, "_warn_if_pooling_differs", lambda *_: None)
+        monkeypatch.setattr(HFModel, "__init__", lambda self, _, revision, **__: setattr(self, "revision", revision))
+
+        model = get_model(self.GTE)
+
+        assert seen == [model.revision] == [loading.COMMITS_BEFORE_NEW_TYPE[self.GTE][1]]
+        assert model.revision in capsys.readouterr().out
 
 
 class TestRemoteCodeOff:

@@ -15,6 +15,8 @@ pip install steb
 steb download
 ```
 
+STEB is tested with Transformers 4.55.4 and 5.27.1, and a new install gets the newest Transformers 5. See [Transformers versions](https://rrivera1849.github.io/STEB/getting-started/#transformers-versions) to use 4.55.4 instead.
+
 To change the code or add datasets, install from a clone instead:
 
 ```bash

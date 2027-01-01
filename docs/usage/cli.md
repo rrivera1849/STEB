@@ -96,10 +96,10 @@ steb retrieval --list-datasets
 
 ```bash
 steb check "rrivera1849/LUAR-MUD"
-steb check "<org/model>" --revision <commit> --dataset eWAVE
+steb check "<org/model>" --revision <commit> --dataset eWAVE --progress-bar
 ```
 
-Loads the model as the shared task does, prints how it was loaded, and checks that its embeddings are finite, not constant, deterministic, and do not depend on the batch size or on the other texts in the batch. Prints `PASS` or `FAIL` per check and exits with status 1 if any check fails. It takes the [loading options](#model-loading) of the run commands. Other options: `--dataset` (also run one dataset), `--tolerance` (default `1e-3`, or `5e-2` for float16 and bfloat16 models) and `--debug`.
+Loads the model as the shared task does, prints how it was loaded, and checks that its embeddings are finite, not constant, deterministic, and do not depend on the batch size or on the other texts in the batch. Prints `PASS` or `FAIL` per check and exits with status 1 if any check fails. It takes the [loading options](#model-loading) of the run commands. Other options: `--dataset` (also run one dataset, which can be slow on a CPU; a larger `--batch-size`, such as 64, can help), `--tolerance` (default `1e-3`, or `5e-2` for float16 and bfloat16 models) and `--debug`.
 
 ### Score Results
 

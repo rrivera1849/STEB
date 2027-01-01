@@ -22,6 +22,25 @@ pip install -e .
 
 Two baselines, `lftk` and the TF-IDF n-gram model, also need a spaCy pipeline. They print the command that installs it if it is missing.
 
+### Transformers versions
+
+STEB is tested with Transformers 4.55.4 and 5.27.1. A new install gets the newest Transformers 5, which recent models such as `Qwen/Qwen3.5-0.8B-Base` need. Versions 5.0 to 5.17 are not supported.
+
+An existing environment can keep Transformers 4 when you update STEB. To update both:
+
+```bash
+pip install -U steb transformers
+```
+
+To use Transformers 4.55.4 instead:
+
+```bash
+pip install steb "transformers==4.55.4"
+```
+
+- **Precision**: models load in float32 with both versions, with three exceptions. Models whose config names their own `AutoModel` code and quantized models get the precision that your Transformers version or their code picks, so a bfloat16 checkpoint with its own code can load in float32 with Transformers 4 and in bfloat16 with 5. The `sentence_transformer` model type uses bfloat16 on GPUs that support it.
+- **`gte-base-en-v1.5` and `gte-large-en-v1.5`**: without `--revision`, STEB loads a commit that your Transformers version supports. The commits from before the authors' move to the built-in model type (`a829fd0e` and `104333d6`) only work with Transformers 4, and the later ones only with 5.18 or newer. The weights are the same.
+
 ## Downloading Datasets
 
 Some datasets need to be downloaded before use:

@@ -14,7 +14,7 @@ import numpy as np
 from tqdm import tqdm
 
 from .base import STEBModel, resolve_token_limit
-from .loading import hub_kwargs, refuse_remote_code
+from .loading import hub_kwargs, precision_kwargs, refuse_remote_code
 
 DEFAULT_NEUROBIBER_ID = "Blablablab/neurobiber"
 CHUNK_WORDS = 512
@@ -91,7 +91,11 @@ class NeurobiberModel(STEBModel):
         )
         kwargs = hub_kwargs(False, revision)
         self.tokenizer = AutoTokenizer.from_pretrained(hf_id, use_fast=True, **kwargs)
-        self.model = AutoModelForSequenceClassification.from_pretrained(hf_id, **kwargs)
+        self.model = AutoModelForSequenceClassification.from_pretrained(
+            hf_id,
+            **precision_kwargs(hf_id, revision),
+            **kwargs,
+        )
         self.model.to(self.device)
         self.model.eval()
         self._num_labels = int(self.model.config.num_labels)

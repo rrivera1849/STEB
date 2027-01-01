@@ -10,16 +10,12 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from huggingface_hub import HfApi
-from huggingface_hub.errors import (
-    HfHubHTTPError,
-    LocalTokenNotFoundError,
-    RepositoryNotFoundError,
-    RevisionNotFoundError,
-)
-from requests.exceptions import RequestException
+from huggingface_hub.errors import LocalTokenNotFoundError, RepositoryNotFoundError, RevisionNotFoundError
 from termcolor import colored
 
 from steb.cli.score import DEFAULT_VERSION, find_token_cap_runs, format_score, get_model_folder_name
+from steb.hub_errors import HUB_REQUEST_ERRORS
+from steb.models.loading import resolve_default_revision
 from steb.scoring import collect_scores, get_board_path, load_boards
 from steb.submission import (
     FIELD_PATTERNS,
@@ -63,8 +59,7 @@ def run_submit_command(
         return submit(args)
     except (EOFError, KeyboardInterrupt):
         return fail("Cancelled, nothing was submitted.")
-    except (ValueError, OSError) as error:
-        # Hugging Face and network errors are OSErrors.
+    except (ValueError, OSError, *HUB_REQUEST_ERRORS) as error:
         return fail(describe_error(error))
 
 
@@ -96,9 +91,9 @@ def submit(
     user = account["name"]
     if is_read_only(account):
         print(colored(f"Your Hugging Face token is read-only, so it cannot open the pull request. {WRITE_TOKEN_HELP}", "yellow"))
-    revision, restriction = resolve_model(args.model, args.revision or "main", api)
+    revision, restriction = resolve_model(args.model, resolve_default_revision(args.model, args.revision) or "main", api)
     if not args.revision:
-        print(colored(f"No --revision given, so submitting the current commit of {args.model}: {revision}", "yellow"))
+        print(colored(f"No --revision given, so submitting the commit of {args.model} that STEB loads now: {revision}", "yellow"))
     if restriction:
         print(colored(describe_restriction(args.model, restriction, user), "yellow"))
 
@@ -147,7 +142,7 @@ def create_submit_parser() -> argparse.ArgumentParser:
     parser.add_argument("cmd", help=argparse.SUPPRESS)
     parser.add_argument("results_dir", nargs="?", default=RESULTS_DIR, help=f"The results folder (default {RESULTS_DIR}).")
     parser.add_argument("--model", help="The model's Hugging Face id, e.g. org/my-model.")
-    parser.add_argument("--revision", help="The commit you evaluated. Default: the current commit of the main branch.")
+    parser.add_argument("--revision", help="The commit you evaluated. Default: the one that STEB loads now without --revision.")
     parser.add_argument("--name", help="Name on the leaderboard (letters, digits, '.', '_', '-'). Default: the model's name.")
     parser.add_argument("--team", help="Team or author name. Asked for if not given.")
     shared_task = parser.add_mutually_exclusive_group()
@@ -322,7 +317,7 @@ def describe_error(
         return f"Hugging Face does not find the model or {SUBMISSIONS_REPO_ID}, or your account cannot see it: {error}"
     if status == 403:
         return f"Your Hugging Face token may not open pull requests. {WRITE_TOKEN_HELP} ({error})"
-    if isinstance(error, (HfHubHTTPError, RequestException)):
+    if isinstance(error, HUB_REQUEST_ERRORS):
         return f"Hugging Face request failed, try again: {error}"
     return str(error)
 

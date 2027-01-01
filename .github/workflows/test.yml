@@ -8,7 +8,17 @@ on:
 
 jobs:
   test:
+    name: test (transformers ${{ matrix.transformers }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lowest supported version, as docs/getting-started.md installs it, and what a new install gets.
+        include:
+          - transformers: "==4.55.4"
+            packages: "transformers==4.55.4"
+          - transformers: ">=5.18"
+            packages: ""
     steps:
       - uses: actions/checkout@v6
 
@@ -20,9 +30,19 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -e .
+          pip install -e . ${{ matrix.packages }}
           pip install pytest
           python -m spacy download en_core_web_sm
+
+      - name: Check the installed transformers version
+        run: |
+          python -c "
+          from importlib.metadata import version
+          from packaging.specifiers import SpecifierSet
+          installed = version('transformers')
+          print(installed)
+          assert installed in SpecifierSet('${{ matrix.transformers }}')
+          "
 
       - name: Validate dataset configs
         run: steb validate

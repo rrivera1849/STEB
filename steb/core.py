@@ -16,7 +16,12 @@ from .dataset_loader import DatasetLoader
 from .fingerprint import DATA_FILE, fingerprint_dataset
 from .models import get_model_registry
 from .models.lisa_model import is_lisa_model
-from .models.loading import apply_remote_code_approval, describe_sentence_transformer_config, hub_kwargs
+from .models.loading import (
+    apply_remote_code_approval,
+    describe_sentence_transformer_config,
+    hub_kwargs,
+    resolve_default_revision,
+)
 from .models.sentence_transformer_model import is_sentence_transformer_model
 from .processors.base import Processor
 from .steb_datasets import DATASET_REGISTRY
@@ -142,13 +147,24 @@ def get_model(
             in ``steb/models/approved_remote_code.json``, which run their
             reviewed code at the approved commit.
         revision: Optional Hub revision (branch, tag or commit) to load. No-op
-            for local checkpoints and models that are not on the Hub.
+            for local checkpoints and models that are not on the Hub. By
+            default the main branch, or an earlier commit if a known model's
+            main branch needs a newer transformers version.
 
     Returns:
         An instance of a STEBModel.
     """
     if model_type not in MODEL_TYPES:
         raise ValueError(f"Unknown model type: {model_type!r}. Supported: {MODEL_TYPES}")
+
+    default_revision = resolve_default_revision(model_name_or_path, revision)
+    if default_revision != revision:
+        print(colored(
+            f"The main branch of {model_name_or_path} needs a newer transformers version: "
+            f"loading the same weights at revision {default_revision}.",
+            "yellow",
+        ))
+        revision = default_revision
 
     trust_remote_code, revision, remote_code_approved = apply_remote_code_approval(
         model_name_or_path,

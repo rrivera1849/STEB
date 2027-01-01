@@ -1,8 +1,10 @@
 import os
+from importlib.metadata import version
 from typing import Any, Dict, List, Optional
 
 import numpy as np
-from huggingface_hub import file_exists
+from huggingface_hub import file_exists, try_to_load_from_cache
+from huggingface_hub.utils import HFValidationError
 
 from .base import DEFAULT_MAX_LENGTH, STEBModel, resolve_token_limit
 from .chunking import chunk_text
@@ -11,8 +13,13 @@ from .loading import (
     ST_MODULES_FILENAME,
     hub_kwargs,
     parse_pooling_mode,
+    precision_kwargs,
     refuse_remote_code,
 )
+
+# sentence-transformers 4 removes the whitespace around every text, version 5 does not.
+# Models must get the same input with both. Left to version 4 itself, whose batches would change.
+STRIP_TEXTS = int(version("sentence-transformers").split(".")[0]) >= 5
 
 
 def is_sentence_transformer_model(
@@ -34,18 +41,61 @@ def is_sentence_transformer_model(
 
     Returns:
         True if the model is a sentence-transformers-only checkpoint.
+
+    Raises:
+        ConnectionError: If the Hub cannot be reached and the local cache does
+            not tell which files the repository has.
     """
     if os.path.isdir(model_name_or_path):
         has_modules = os.path.isfile(os.path.join(model_name_or_path, ST_MODULES_FILENAME))
         has_config = os.path.isfile(os.path.join(model_name_or_path, HF_CONFIG_FILENAME))
         return has_modules and not has_config
 
-    try:
-        has_modules = file_exists(model_name_or_path, ST_MODULES_FILENAME, revision=revision)
-        has_config = file_exists(model_name_or_path, HF_CONFIG_FILENAME, revision=revision)
-    except Exception:
+    has_config = _hub_file_exists(model_name_or_path, HF_CONFIG_FILENAME, revision)
+    if has_config:
         return False
-    return has_modules and not has_config
+    has_modules = _hub_file_exists(model_name_or_path, ST_MODULES_FILENAME, revision)
+    if has_modules is False:
+        return False
+    if None in (has_modules, has_config):
+        raise ConnectionError(
+            f"Cannot tell how to load '{model_name_or_path}': the Hugging Face Hub cannot be reached, and "
+            f"the local cache does not show whether the repository has the files '{ST_MODULES_FILENAME}' "
+            f"and '{HF_CONFIG_FILENAME}'. Run once with access to the Hub, or choose the loader with "
+            f"--model-type (model_type in Python)."
+        )
+    return True
+
+
+def _hub_file_exists(
+    repo_id: str,
+    filename: str,
+    revision: Optional[str] = None,
+) -> Optional[bool]:
+    """Check whether a Hub repository has a file, from the cache if the Hub cannot be reached.
+
+    Args:
+        repo_id: The Hub model id.
+        filename: File path relative to the root of the repository.
+        revision: Optional Hub revision (branch, tag or commit) to inspect.
+
+    Returns:
+        Whether the file exists, or None if neither the Hub nor the cache tells.
+        False if the id is not valid or the Hub refuses access, because loading
+        the model then explains the problem.
+    """
+    try:
+        return file_exists(repo_id, filename, revision=revision)
+    except HFValidationError:
+        return False
+    except Exception as error:
+        response = getattr(error, "response", None)
+        if getattr(response, "status_code", None) in (401, 403):
+            return False
+
+    # The path of the file, a marker if it is known to be absent, or None if unknown.
+    cached = try_to_load_from_cache(repo_id, filename, revision=revision)
+    return None if cached is None else isinstance(cached, str)
 
 
 class SentenceTransformerModel(STEBModel):
@@ -88,7 +138,7 @@ class SentenceTransformerModel(STEBModel):
         # bf16 on GPU keeps SDPA on the flash/memory-efficient kernels; fp32
         # with an attention mask falls back to the math backend, which
         # materializes the full attention matrix and OOMs on long chunks.
-        model_kwargs = {}
+        model_kwargs = precision_kwargs(model_name_or_path, revision)
         if device == "cuda" and torch.cuda.is_bf16_supported():
             model_kwargs["torch_dtype"] = torch.bfloat16
         self.model = SentenceTransformer(
@@ -163,6 +213,8 @@ class SentenceTransformerModel(STEBModel):
                 all_chunks.extend(chunks)
                 chunks_per_text.append(len(chunks))
 
+        if STRIP_TEXTS:
+            all_chunks = [chunk.strip() for chunk in all_chunks]
         all_embeddings = self.model.encode(
             all_chunks,
             batch_size=batch_size,
